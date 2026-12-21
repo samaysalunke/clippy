@@ -1,0 +1,245 @@
+import ClippyCore
+import SwiftUI
+
+struct QuickAddView: View {
+    let coordinator: WindowCoordinator
+
+    @ViewState private var inputHeight: CGFloat = 46
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var accentColor: Color { coordinator.preferences.theme.accent }
+
+    private var detectedIntent: ParsedIntent {
+        SmartInputParser.parse(coordinator.draftText)
+    }
+
+    private var hasValidInput: Bool {
+        switch detectedIntent {
+        case .tasks(let items): return !items.isEmpty
+        case .timer, .reminder: return true
+        }
+    }
+
+    private var submitLabel: String {
+        switch detectedIntent {
+        case .timer(let duration, _):
+            return "Start \(FocusTimerSnapshot.formatDurationShort(duration))"
+        case .reminder:
+            return "Remind"
+        case .tasks(let items):
+            return items.count > 1 ? "Add \(items.count)" : "Add"
+        }
+    }
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.timeStyle = .short
+        f.dateStyle = .none
+        return f
+    }()
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            // Recessed multiline input surface
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(
+                                accentColor.opacity(0.38),
+                                lineWidth: 1
+                            )
+                    )
+
+                if coordinator.draftText.isEmpty {
+                    Text("Task, \"25m focus\", or \"in 15m call Alex\"…")
+                        .font(.system(size: 13.5))
+                        .foregroundStyle(.secondary.opacity(0.78))
+                        .padding(.leading, 12)
+                        .padding(.top, 10)
+                        .allowsHitTesting(false)
+                }
+
+                SubmitTextView(
+                    text: Binding(
+                        get: { coordinator.draftText },
+                        set: { coordinator.draftText = $0 }
+                    ),
+                    measuredHeight: $inputHeight,
+                    focusRequestToken: coordinator.focusRequestToken,
+                    caretColor: coordinator.preferences.theme.nsAccent,
+                    minHeight: 44,
+                    maxHeight: 132,
+                    onSubmit: { coordinator.submitDraft() },
+                    onDismiss: { coordinator.dismissOverlay(restoreFocus: true) }
+                )
+                .frame(height: inputHeight)
+            }
+
+            // Live Smart-Intent preview chip when Timer or Reminder is detected
+            smartIntentChip
+
+            // Action & keyboard hint row
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    keyLegend(
+                        key: "↵",
+                        label: enterActionLegend
+                    )
+                    Text("·")
+                        .foregroundStyle(.tertiary)
+                    keyLegend(key: "⇧↵", label: "New line")
+                }
+
+                Spacer(minLength: 4)
+
+                if !coordinator.draftText.isEmpty {
+                    Button("Clear") {
+                        coordinator.clearDraft()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 4)
+                }
+
+                Button(action: { coordinator.submitDraft() }) {
+                    Text(submitLabel)
+                        .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
+                        .padding(.horizontal, 13)
+                        .padding(.vertical, 5.5)
+                        .foregroundStyle(.white)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(hasValidInput ? accentColor : accentColor.opacity(0.35))
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .disabled(!hasValidInput)
+            }
+
+            // Quiet 1-click focus presets when input is empty and no timer is running
+            if coordinator.draftText.isEmpty && !coordinator.focusTimer.isActive {
+                HStack(spacing: 6) {
+                    Image(systemName: "timer")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    Text("Quick focus:")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+
+                    ForEach([15, 25, 45], id: \.self) { mins in
+                        Button("\(mins)m") {
+                            coordinator.startFocusTimer(duration: TimeInterval(mins * 60), label: "Focus")
+                            if coordinator.preferences.autoHideOnSubmit && !coordinator.preferences.isOverlayPinned {
+                                coordinator.dismissOverlay(restoreFocus: true)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(accentColor)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(
+                            Capsule().fill(accentColor.opacity(0.11))
+                        )
+                        .contentShape(Rectangle())
+                    }
+
+                    Spacer(minLength: 0)
+                }
+                .padding(.top, 1)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private var smartIntentChip: some View {
+        switch detectedIntent {
+        case .timer(let duration, let label):
+            HStack(spacing: 6) {
+                Image(systemName: "timer")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accentColor)
+                Text("Timer · \(FocusTimerSnapshot.formatDurationShort(duration)) — \(label)")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button("Save as task") {
+                    coordinator.submitDraft(forceAsTask: true)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(accentColor.opacity(0.10))
+            )
+
+        case .reminder(let fireDate, let text):
+            HStack(spacing: 6) {
+                Image(systemName: "bell.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(accentColor)
+                Text("Remind at \(Self.timeFormatter.string(from: fireDate)) — \(text)")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Button("Save as task") {
+                    coordinator.submitDraft(forceAsTask: true)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(.secondary)
+                .contentShape(Rectangle())
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
+            .background(
+                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    .fill(accentColor.opacity(0.10))
+            )
+
+        case .tasks:
+            EmptyView()
+        }
+    }
+
+    private var enterActionLegend: String {
+        switch detectedIntent {
+        case .timer: return "Start timer"
+        case .reminder: return "Set reminder"
+        case .tasks:
+            return (coordinator.preferences.autoHideOnSubmit && !coordinator.preferences.isOverlayPinned)
+                ? "Save & hide"
+                : "Add"
+        }
+    }
+
+    private func keyLegend(key: String, label: String) -> some View {
+        HStack(spacing: 3) {
+            Text(key)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+                .padding(.vertical, 1)
+                .background(
+                    RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                        .fill(Color.primary.opacity(0.08))
+                )
+            Text(label)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        }
+    }
+}

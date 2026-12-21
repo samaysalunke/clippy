@@ -1,0 +1,443 @@
+import ClippyCore
+import SwiftUI
+
+private enum SettingsTab: String, CaseIterable, Identifiable {
+    case appearance = "Appearance"
+    case general = "General"
+    var id: String { rawValue }
+}
+
+struct SettingsInlineView: View {
+    let coordinator: WindowCoordinator
+
+    @ViewState private var selectedTab: SettingsTab = .appearance
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var theme: ClippyTheme { coordinator.preferences.theme }
+    private let avatarColumns = [
+        GridItem(.flexible(), spacing: 6),
+        GridItem(.flexible(), spacing: 6),
+        GridItem(.flexible(), spacing: 6)
+    ]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Compact Appearance | General switcher so every control fits cleanly with zero clipping
+            HStack(spacing: 4) {
+                ForEach(SettingsTab.allCases) { tab in
+                    let isSelected = selectedTab == tab
+                    Button {
+                        selectedTab = tab
+                        coordinator.scheduleOverlaySizeSync()
+                    } label: {
+                        Text(tab.rawValue)
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? .primary : .secondary)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 5.5)
+                            .background(
+                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                    .fill(
+                                        isSelected
+                                            ? Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.09)
+                                            : .clear
+                                    )
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(Color.primary.opacity(0.055))
+            )
+
+            if selectedTab == .appearance {
+                appearanceTab
+            } else {
+                generalTab
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .onAppear {
+            coordinator.launchAtLogin.refresh()
+            coordinator.scheduleOverlaySizeSync()
+        }
+    }
+
+    // MARK: - Appearance Tab
+
+    private var appearanceTab: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // 1. Hovering widget visibility (top-most for instant access)
+            settingRow(
+                title: "Hovering widget on screen",
+                subtitle: coordinator.preferences.isCompanionVisible
+                    ? "Turn off to hide the floating icon (use \(coordinator.preferences.hotKey.displayString) or menu bar)"
+                    : "Hidden · press \(coordinator.preferences.hotKey.displayString) or click the menu bar icon"
+            ) {
+                Toggle("", isOn: Binding(
+                    get: { coordinator.preferences.isCompanionVisible },
+                    set: { coordinator.setCompanionVisible($0) }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+
+            Divider().opacity(0.4)
+
+            // 2. Avatar picker (6 expressive styles rendered live in current color)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("Avatar")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.primary)
+
+                LazyVGrid(columns: avatarColumns, spacing: 6) {
+                    ForEach(CompanionStyle.allCases) { style in
+                        let isSelected = coordinator.preferences.companionStyle == style
+                        Button {
+                            coordinator.setCompanionStyle(style)
+                        } label: {
+                            HStack(spacing: 6) {
+                                CompanionCharacterView(
+                                    style: style,
+                                    theme: theme,
+                                    size: 24
+                                )
+                                Text(style.displayName)
+                                    .font(.system(size: 12.5, weight: isSelected ? .semibold : .medium))
+                                    .lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .padding(.horizontal, 8)
+                            .foregroundStyle(isSelected ? theme.accent : .primary)
+                            .background(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .fill(isSelected ? theme.accent.opacity(0.14) : Color.primary.opacity(0.05))
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(
+                                        isSelected ? theme.accent.opacity(0.55) : .clear,
+                                        lineWidth: 1.1
+                                    )
+                            )
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+
+            Divider().opacity(0.4)
+
+            // 3. Color palette picker (7 curated themes)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack {
+                    Text("Color")
+                        .font(.system(size: 12.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    Text(theme.displayName)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                }
+
+                HStack(spacing: 12) {
+                    ForEach(ClippyTheme.allCases) { option in
+                        let isSelected = theme == option
+                        Button {
+                            coordinator.setTheme(option)
+                        } label: {
+                            ZStack {
+                                Circle()
+                                    .fill(
+                                        LinearGradient(
+                                            colors: [option.gradientTop, option.gradientBottom],
+                                            startPoint: .topLeading,
+                                            endPoint: .bottomTrailing
+                                        )
+                                    )
+                                    .frame(width: 26, height: 26)
+
+                                if isSelected {
+                                    Circle()
+                                        .strokeBorder(Color.white, lineWidth: 2)
+                                        .frame(width: 20, height: 20)
+                                    Circle()
+                                        .strokeBorder(option.accent, lineWidth: 1.75)
+                                        .frame(width: 31, height: 31)
+                                }
+                            }
+                            .frame(width: 32, height: 32)
+                            .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(option.displayName)
+                        .accessibilityLabel("\(option.displayName) color")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    // MARK: - General Tab
+
+    private var generalTab: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            // 1. Global shortcut recorder
+            settingRow(
+                title: "Global shortcut",
+                subtitle: "Summon or dismiss from any app"
+            ) {
+                ShortcutRecorderView(coordinator: coordinator)
+            }
+
+            Divider().opacity(0.4)
+
+            // 2. Sound effects
+            settingRow(
+                title: "Sound effects",
+                subtitle: "Soft chime when a timer or reminder fires"
+            ) {
+                Toggle("", isOn: Binding(
+                    get: { coordinator.preferences.soundEffectsEnabled },
+                    set: { coordinator.preferences.soundEffectsEnabled = $0 }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+
+            Divider().opacity(0.4)
+
+            // 3. Calendar meeting whispers
+            VStack(alignment: .leading, spacing: 4) {
+                settingRow(
+                    title: "Calendar meeting whispers",
+                    subtitle: "Whisper \(coordinator.preferences.calendarLeadMinutes)m before Calendar meetings"
+                ) {
+                    Toggle("", isOn: Binding(
+                        get: { coordinator.preferences.calendarWhispersEnabled },
+                        set: { coordinator.calendarWhispers.setEnabled($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                }
+
+                if let calMsg = coordinator.calendarWhispers.statusMessage {
+                    Text(calMsg)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            Divider().opacity(0.4)
+
+            // 4. Auto-hide toggle
+            settingRow(
+                title: "Auto-hide after saving",
+                subtitle: "Return focus to your app on submit"
+            ) {
+                Toggle("", isOn: Binding(
+                    get: { coordinator.preferences.autoHideOnSubmit },
+                    set: { coordinator.preferences.autoHideOnSubmit = $0 }
+                ))
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .controlSize(.small)
+            }
+
+            Divider().opacity(0.4)
+
+            // 5. Launch at Login
+            VStack(alignment: .leading, spacing: 4) {
+                settingRow(
+                    title: "Launch at login",
+                    subtitle: "Start Clippy automatically with macOS"
+                ) {
+                    Toggle("", isOn: Binding(
+                        get: { coordinator.launchAtLogin.isEnabled },
+                        set: { coordinator.launchAtLogin.setEnabled($0) }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .disabled(!coordinator.launchAtLogin.isSupportedInCurrentRun)
+                }
+
+                if let loginMessage = coordinator.launchAtLogin.statusMessage {
+                    Text(loginMessage)
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if !coordinator.launchAtLogin.isSupportedInCurrentRun {
+                    Text("Available when launched from Clippy.app.")
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Divider().opacity(0.4)
+
+            // 6. Automatic Updates (GitHub Releases)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 1.5) {
+                        HStack(spacing: 5) {
+                            Text("Updates")
+                                .font(.system(size: 12.5, weight: .medium))
+                                .foregroundStyle(.primary)
+                            Text("v\(coordinator.updateManager.currentVersion.description)")
+                                .font(.system(size: 10.5, weight: .medium).monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                                        .fill(Color.primary.opacity(0.07))
+                                )
+                        }
+                        Text(updateSubtitle)
+                            .font(.system(size: 11))
+                            .foregroundStyle(updateSubtitleColor)
+                            .lineLimit(2)
+                    }
+
+                    Spacer(minLength: 6)
+
+                    updateActionButton
+                }
+
+                HStack(spacing: 8) {
+                    if let bakedRepo = coordinator.updateManager.embeddedRepo {
+                        Text("Source: \(bakedRepo)")
+                            .font(.system(size: 11).monospaced())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 4)
+                    } else {
+                        Text("GitHub repo")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+
+                        TextField(
+                            "owner/clippy",
+                            text: Binding(
+                                get: { coordinator.preferences.customUpdateRepo },
+                                set: { coordinator.preferences.customUpdateRepo = $0 }
+                            )
+                        )
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 11.5).monospaced())
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 4)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.primary.opacity(0.06))
+                        )
+                    }
+
+                    Toggle("Auto", isOn: Binding(
+                        get: { coordinator.preferences.autoCheckUpdates },
+                        set: { coordinator.preferences.autoCheckUpdates = $0 }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private func settingRow<Control: View>(
+        title: String,
+        subtitle: String,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 1.5) {
+                Text(title)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(.primary)
+                Text(subtitle)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            control()
+        }
+    }
+
+    @ViewBuilder
+    private var updateActionButton: some View {
+        switch coordinator.updateManager.state {
+        case .checking, .downloading, .verifying, .installing:
+            ProgressView()
+                .controlSize(.small)
+                .frame(width: 24, height: 24)
+        case .available(let update):
+            Button("Install v\(update.version.description)") {
+                coordinator.updateManager.installAvailableUpdate()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .semibold).monospacedDigit())
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.accent))
+            .contentShape(Rectangle())
+        default:
+            Button("Check now") {
+                coordinator.updateManager.checkForUpdates(userInitiated: true)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 4.5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.08)))
+            .contentShape(Rectangle())
+        }
+    }
+
+    private var updateSubtitle: String {
+        switch coordinator.updateManager.state {
+        case .idle:
+            return coordinator.updateManager.activeRepo == nil
+                ? "Set your GitHub repo to enable 1-click updates"
+                : "Checks GitHub Releases automatically"
+        case .checking:
+            return "Checking GitHub Releases…"
+        case .upToDate:
+            return "You're on the latest version"
+        case .available(let update):
+            return "Version \(update.version.description) is ready to install"
+        case .downloading:
+            return "Downloading update…"
+        case .verifying:
+            return "Verifying SHA-256 & signature…"
+        case .installing:
+            return "Installing & relaunching…"
+        case .failed(let message):
+            return message
+        }
+    }
+
+    private var updateSubtitleColor: Color {
+        switch coordinator.updateManager.state {
+        case .available: return theme.accent
+        case .failed: return .orange
+        default: return .secondary
+        }
+    }
+}

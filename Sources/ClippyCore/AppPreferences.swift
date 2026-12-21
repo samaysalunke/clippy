@@ -1,0 +1,229 @@
+import CoreGraphics
+import Foundation
+import Observation
+
+public enum CompanionStyle: String, CaseIterable, Codable, Identifiable, Sendable {
+    case paperclip
+    case buddy
+    case robot
+    case cat
+    case ghost
+    case minimal
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .paperclip: return "Clip"
+        case .buddy: return "Pip"
+        case .robot: return "Bot"
+        case .cat: return "Cat"
+        case .ghost: return "Ghost"
+        case .minimal: return "Minimal"
+        }
+    }
+}
+
+public enum ClippyTheme: String, CaseIterable, Codable, Identifiable, Sendable {
+    case cobalt
+    case coral
+    case amber
+    case mint
+    case violet
+    case rose
+    case graphite
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .cobalt: return "Cobalt"
+        case .coral: return "Coral"
+        case .amber: return "Amber"
+        case .mint: return "Mint"
+        case .violet: return "Violet"
+        case .rose: return "Rose"
+        case .graphite: return "Graphite"
+        }
+    }
+}
+
+@MainActor
+@Observable
+public final class AppPreferences {
+    private enum Keys {
+        static let isCompanionVisible = "clippy.isCompanionVisible"
+        static let companionStyle = "clippy.companionStyle"
+        static let theme = "clippy.theme"
+        static let companionOriginX = "clippy.companionOriginX"
+        static let companionOriginY = "clippy.companionOriginY"
+        static let hasCompanionOrigin = "clippy.hasCompanionOrigin"
+        static let hotKeyKeyCode = "clippy.hotKeyKeyCode"
+        static let hotKeyModifiers = "clippy.hotKeyModifiers"
+        static let hasHotKey = "clippy.hasHotKey"
+        static let autoHideOnSubmit = "clippy.autoHideOnSubmit"
+        static let isOverlayPinned = "clippy.isOverlayPinned"
+        static let autoCheckUpdates = "clippy.autoCheckUpdates"
+        static let customUpdateRepo = "clippy.customUpdateRepo"
+        static let lastUpdateCheckTimestamp = "clippy.lastUpdateCheckTimestamp"
+        static let soundEffectsEnabled = "clippy.soundEffectsEnabled"
+        static let calendarWhispersEnabled = "clippy.calendarWhispersEnabled"
+        static let calendarLeadMinutes = "clippy.calendarLeadMinutes"
+    }
+
+    private let defaults: UserDefaults
+
+    public var isCompanionVisible: Bool {
+        didSet { defaults.set(isCompanionVisible, forKey: Keys.isCompanionVisible) }
+    }
+
+    public var companionStyle: CompanionStyle {
+        didSet { defaults.set(companionStyle.rawValue, forKey: Keys.companionStyle) }
+    }
+
+    public var theme: ClippyTheme {
+        didSet { defaults.set(theme.rawValue, forKey: Keys.theme) }
+    }
+
+    public var companionOrigin: CGPoint? {
+        didSet {
+            if let origin = companionOrigin {
+                defaults.set(Double(origin.x), forKey: Keys.companionOriginX)
+                defaults.set(Double(origin.y), forKey: Keys.companionOriginY)
+                defaults.set(true, forKey: Keys.hasCompanionOrigin)
+            } else {
+                defaults.set(false, forKey: Keys.hasCompanionOrigin)
+            }
+        }
+    }
+
+    public var hotKey: HotKeySpec {
+        didSet {
+            defaults.set(Int(hotKey.keyCode), forKey: Keys.hotKeyKeyCode)
+            defaults.set(Int(hotKey.carbonModifiers), forKey: Keys.hotKeyModifiers)
+            defaults.set(true, forKey: Keys.hasHotKey)
+        }
+    }
+
+    public var autoHideOnSubmit: Bool {
+        didSet { defaults.set(autoHideOnSubmit, forKey: Keys.autoHideOnSubmit) }
+    }
+
+    public var isOverlayPinned: Bool {
+        didSet { defaults.set(isOverlayPinned, forKey: Keys.isOverlayPinned) }
+    }
+
+    public var autoCheckUpdates: Bool {
+        didSet { defaults.set(autoCheckUpdates, forKey: Keys.autoCheckUpdates) }
+    }
+
+    public var customUpdateRepo: String {
+        didSet { defaults.set(customUpdateRepo, forKey: Keys.customUpdateRepo) }
+    }
+
+    public var lastUpdateCheckDate: Date? {
+        didSet {
+            if let date = lastUpdateCheckDate {
+                defaults.set(date.timeIntervalSince1970, forKey: Keys.lastUpdateCheckTimestamp)
+            } else {
+                defaults.removeObject(forKey: Keys.lastUpdateCheckTimestamp)
+            }
+        }
+    }
+
+    public var soundEffectsEnabled: Bool {
+        didSet { defaults.set(soundEffectsEnabled, forKey: Keys.soundEffectsEnabled) }
+    }
+
+    public var calendarWhispersEnabled: Bool {
+        didSet { defaults.set(calendarWhispersEnabled, forKey: Keys.calendarWhispersEnabled) }
+    }
+
+    public var calendarLeadMinutes: Int {
+        didSet { defaults.set(calendarLeadMinutes, forKey: Keys.calendarLeadMinutes) }
+    }
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+
+        if defaults.object(forKey: Keys.isCompanionVisible) != nil {
+            self.isCompanionVisible = defaults.bool(forKey: Keys.isCompanionVisible)
+        } else {
+            self.isCompanionVisible = true
+        }
+
+        if let rawStyle = defaults.string(forKey: Keys.companionStyle),
+           let parsedStyle = CompanionStyle(rawValue: rawStyle) {
+            self.companionStyle = parsedStyle
+        } else {
+            self.companionStyle = .paperclip
+        }
+
+        if let rawTheme = defaults.string(forKey: Keys.theme),
+           let parsedTheme = ClippyTheme(rawValue: rawTheme) {
+            self.theme = parsedTheme
+        } else {
+            self.theme = .cobalt
+        }
+
+        if defaults.bool(forKey: Keys.hasCompanionOrigin) {
+            let x = defaults.double(forKey: Keys.companionOriginX)
+            let y = defaults.double(forKey: Keys.companionOriginY)
+            self.companionOrigin = CGPoint(x: x, y: y)
+        } else {
+            self.companionOrigin = nil
+        }
+
+        if defaults.bool(forKey: Keys.hasHotKey) {
+            let keyCode = UInt32(max(0, defaults.integer(forKey: Keys.hotKeyKeyCode)))
+            let modifiers = UInt32(max(0, defaults.integer(forKey: Keys.hotKeyModifiers)))
+            let spec = HotKeySpec(keyCode: keyCode, carbonModifiers: modifiers)
+            self.hotKey = spec.isValid ? spec : .default
+        } else {
+            self.hotKey = .default
+        }
+
+        if defaults.object(forKey: Keys.autoHideOnSubmit) != nil {
+            self.autoHideOnSubmit = defaults.bool(forKey: Keys.autoHideOnSubmit)
+        } else {
+            self.autoHideOnSubmit = true
+        }
+
+        if defaults.object(forKey: Keys.isOverlayPinned) != nil {
+            self.isOverlayPinned = defaults.bool(forKey: Keys.isOverlayPinned)
+        } else {
+            self.isOverlayPinned = false
+        }
+
+        if defaults.object(forKey: Keys.autoCheckUpdates) != nil {
+            self.autoCheckUpdates = defaults.bool(forKey: Keys.autoCheckUpdates)
+        } else {
+            self.autoCheckUpdates = true
+        }
+
+        self.customUpdateRepo = defaults.string(forKey: Keys.customUpdateRepo) ?? ""
+
+        if defaults.object(forKey: Keys.lastUpdateCheckTimestamp) != nil {
+            self.lastUpdateCheckDate = Date(
+                timeIntervalSince1970: defaults.double(forKey: Keys.lastUpdateCheckTimestamp)
+            )
+        } else {
+            self.lastUpdateCheckDate = nil
+        }
+
+        if defaults.object(forKey: Keys.soundEffectsEnabled) != nil {
+            self.soundEffectsEnabled = defaults.bool(forKey: Keys.soundEffectsEnabled)
+        } else {
+            self.soundEffectsEnabled = true
+        }
+
+        if defaults.object(forKey: Keys.calendarWhispersEnabled) != nil {
+            self.calendarWhispersEnabled = defaults.bool(forKey: Keys.calendarWhispersEnabled)
+        } else {
+            self.calendarWhispersEnabled = false
+        }
+
+        let storedLead = defaults.integer(forKey: Keys.calendarLeadMinutes)
+        self.calendarLeadMinutes = (1...15).contains(storedLead) ? storedLead : 3
+    }
+}

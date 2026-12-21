@@ -1,0 +1,39 @@
+import SwiftUI
+
+extension ClippyTheme {
+    var accent: Color {
+        switch self {
+        case .cobalt: return Color(red: 0.18, green: 0.48, blue: 0.96)
+        case .coral: return Color(red: 0.91, green: 0.34, blue: 0.31)
+        case .amber: return Color(red: 0.82, green: 0.50, blue: 0.04)
+        case .mint: return Color(red: 0.10, green: 0.64, blue: 0.47)
+        case .violet: return Color(red: 0.47, green: 0.35, blue: 0.94)
+        case .rose: return Color(red: 0.85, green: 0.27, blue: 0.52)
+        case .graphite: return Color(red: 0.33, green: 0.39, blue: 0.47)
+        }
+    }
+
+    var gradientTop: Color {
+        switch self {
+        case .cobalt: return Color(red: 0.29, green: 0.58, blue: 0.99)
+        case .coral: return Color(red: 0.96, green: 0.46, blue: 0.40)
+        case .amber: return Color(red: 0.94, green: 0.64, blue: 0.14)
+        case .mint: return Color(red: 0.18, green: 0.76, blue: 0.57)
+        case .violet: return Color(red: 0.59, green: 0.47, blue: 0.99)
+        case .rose: return Color(red: 0.93, green: 0.39, blue: 0.63)
+        case .graphite: return Color(red: 0.45, green: 0.52, blue: 0.61)
+        }
+    }
+
+    var gradientBottom: Color {
+        switch self {
+        case .cobalt: return Color(red: 0.13, green: 0.38, blue: 0.84)
+        case .coral: return Color(red: 0.80, green: 0.24, blue: 0.23)
+        case .amber: return Color(red: 0.73, green: 0.42, blue: 0.02)
+        case .mint: return Color(red: 0.07, green: 0.52, blue: 0.38)
+        case .violet: return Color(red: 0.37, green: 0.25, blue: 0.82)
+        case .rose: return Color(red: 0.74, green: 0.19, blue: 0.43)
+        case .graphite: return Color(red: 0.24, green: 0.29, blue: 0.36)
+        }
+    }
+}

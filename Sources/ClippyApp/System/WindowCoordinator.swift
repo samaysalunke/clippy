@@ -1,0 +1,893 @@
+import AppKit
+import ClippyCore
+import Foundation
+import Observation
+import SwiftUI
+
+public enum OverlayMode: Equatable, Sendable {
+    case main
+    case settings
+}
+
+public enum CompanionReaction: Equatable, Sendable {
+    case none
+    case added(Int)
+    case completed
+    case allDone
+    case timerStarted(String)
+    case reminderSet
+    case timerDone
+}
+
+@MainActor
+@Observable
+public final class WindowCoordinator: NSObject, NSWindowDelegate {
+    public static let summonNotificationName = Notification.Name("com.samaysalunke.clippy.summon")
+
+    public let store: TodoStore
+    public let reminderStore: ReminderStore
+    public let preferences: AppPreferences
+    public let launchAtLogin: LaunchAtLoginManager
+    public let hotKeyManager: HotKeyManager
+    public let updateManager: UpdateManager
+    public let focusTimer: FocusTimerEngine
+    public let calendarWhispers: CalendarWhisperManager
+    public let notifications: NotificationManager
+
+    public private(set) var isOverlayVisible: Bool = false
+    public var overlayMode: OverlayMode = .main
+    /// Preserved across tab switches and accidental dismissals; cleared only on submit or explicit clear.
+    public var draftText: String = ""
+    public private(set) var focusRequestToken: Int = 0
+    public var isRecordingShortcut: Bool = false
+    public var isEditingTask: Bool = false
+    public var hotKeyErrorMessage: String?
+    public private(set) var reaction: CompanionReaction = .none
+    public private(set) var reactionToken: Int = 0
+    public private(set) var activeBubble: ClippyBubblePayload?
+
+    public var onStatusBarNeedsRefresh: (@MainActor () -> Void)?
+
+    private var companionPanel: CompanionPanel?
+    private var overlayPanel: OverlayPanel?
+    private var overlayHostingView: NSHostingView<OverlayRootView>?
+    private var bubblePanel: SpeechBubblePanel?
+    private var bubbleHostingView: NSHostingView<SpeechBubbleView>?
+    private var currentAnchorEdge: OverlayAnchorEdge = .bottom
+    private var currentMeasuredOverlayHeight: CGFloat = 220
+    private var previousApp: NSRunningApplication?
+    private var lastDismissTimestamp: CFAbsoluteTime = 0
+    private var reactionClearTask: Task<Void, Never>?
+    private var reminderPollTask: Task<Void, Never>?
+    private var screenObserver: NSObjectProtocol?
+    private var distributedSummonObserver: NSObjectProtocol?
+
+    private let companionWindowSize = CGSize(width: 96, height: 102)
+    private let overlayWidth: CGFloat = 384
+
+    public init(
+        store: TodoStore,
+        reminderStore: ReminderStore,
+        preferences: AppPreferences,
+        launchAtLogin: LaunchAtLoginManager,
+        hotKeyManager: HotKeyManager,
+        updateManager: UpdateManager,
+        focusTimer: FocusTimerEngine,
+        calendarWhispers: CalendarWhisperManager,
+        notifications: NotificationManager
+    ) {
+        self.store = store
+        self.reminderStore = reminderStore
+        self.preferences = preferences
+        self.launchAtLogin = launchAtLogin
+        self.hotKeyManager = hotKeyManager
+        self.updateManager = updateManager
+        self.focusTimer = focusTimer
+        self.calendarWhispers = calendarWhispers
+        self.notifications = notifications
+        super.init()
+    }
+
+    public func start() {
+        setupCompanionPanel()
+        setupOverlayPanel()
+        setupSpeechBubblePanel()
+        registerConfiguredHotKey()
+        observeSystemEvents()
+        wireFocusAndTimeEngines()
+        updateManager.startBackgroundChecks()
+
+        if preferences.isCompanionVisible {
+            companionPanel?.orderFrontRegardless()
+        }
+        onStatusBarNeedsRefresh?()
+    }
+
+    public func teardown() {
+        if let screenObserver {
+            NotificationCenter.default.removeObserver(screenObserver)
+        }
+        if let distributedSummonObserver {
+            DistributedNotificationCenter.default().removeObserver(distributedSummonObserver)
+        }
+        reactionClearTask?.cancel()
+        reminderPollTask?.cancel()
+        focusTimer.stop()
+        calendarWhispers.stop()
+        updateManager.stopBackgroundChecks()
+        hotKeyManager.unregisterAll()
+    }
+
+    // MARK: - Overlay Lifecycle
+
+    public func toggleOverlay(
+        preferredMode: OverlayMode = .main,
+        ignoreDebounce: Bool = false,
+        switchIfVisible: Bool = false
+    ) {
+        if !ignoreDebounce && !isOverlayVisible {
+            let elapsed = CFAbsoluteTimeGetCurrent() - lastDismissTimestamp
+            if elapsed < 0.22 {
+                return
+            }
+        }
+
+        if isOverlayVisible {
+            if switchIfVisible && overlayMode != preferredMode {
+                switchOverlayMode(to: preferredMode)
+            } else {
+                dismissOverlay(restoreFocus: true)
+            }
+        } else {
+            showOverlay(mode: preferredMode)
+        }
+    }
+
+    public func showOverlay(mode: OverlayMode = .main) {
+        guard let overlayPanel else { return }
+
+        // Keep speech bubble out of the way while the main overlay is open
+        bubblePanel?.orderOut(nil)
+
+        store.sortCompletedToBottom()
+        overlayMode = mode
+        isEditingTask = false
+
+        if let frontmost = NSWorkspace.shared.frontmostApplication,
+           frontmost.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+            previousApp = frontmost
+        }
+
+        let targetScreen = resolveTargetScreen()
+        let visibleFrame = targetScreen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let anchorCompanionFrame: CGRect? = preferences.isCompanionVisible ? companionPanel?.frame : nil
+
+        let initialSize = CGSize(width: overlayWidth, height: currentMeasuredOverlayHeight)
+        let placement = PanelPlacement.overlayPlacement(
+            size: initialSize,
+            anchoredTo: anchorCompanionFrame,
+            in: visibleFrame
+        )
+        currentAnchorEdge = placement.anchorEdge
+
+        overlayPanel.setFrame(placement.frame, display: true)
+        overlayPanel.alphaValue = 0
+        isOverlayVisible = true
+
+        NSApp.activate()
+        overlayPanel.makeKeyAndOrderFront(nil)
+
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.14
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            overlayPanel.animator().alphaValue = 1
+        }
+
+        if mode == .main {
+            requestInputFocus()
+        }
+        scheduleOverlaySizeSync()
+    }
+
+    public func dismissOverlay(restoreFocus: Bool) {
+        guard isOverlayVisible, let overlayPanel else { return }
+
+        if isRecordingShortcut {
+            endShortcutRecording()
+        }
+        isEditingTask = false
+        isOverlayVisible = false
+        lastDismissTimestamp = CFAbsoluteTimeGetCurrent()
+
+        overlayPanel.orderOut(nil)
+
+        if restoreFocus, let previousApp, !previousApp.isTerminated {
+            previousApp.activate()
+        }
+        previousApp = nil
+    }
+
+    public func switchOverlayMode(to mode: OverlayMode) {
+        if isRecordingShortcut && mode != .settings {
+            endShortcutRecording()
+        }
+        isEditingTask = false
+        overlayMode = mode
+        if mode == .main {
+            requestInputFocus()
+        }
+        scheduleOverlaySizeSync()
+    }
+
+    public func requestInputFocus() {
+        focusRequestToken += 1
+    }
+
+    // MARK: - Dynamic Resize & Header Dragging
+
+    public func updateOverlayContentHeight(_ measuredHeight: CGFloat) {
+        let clampedHeight = min(max(ceil(measuredHeight), 156), 680)
+        currentMeasuredOverlayHeight = clampedHeight
+
+        guard isOverlayVisible, let overlayPanel else { return }
+        guard abs(overlayPanel.frame.height - clampedHeight) >= 1.5 else { return }
+
+        let screen = overlayPanel.screen ?? resolveTargetScreen()
+        let visibleFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+
+        let resized = PanelPlacement.resizedOverlayFrame(
+            currentFrame: overlayPanel.frame,
+            newSize: CGSize(width: overlayWidth, height: clampedHeight),
+            anchorEdge: currentAnchorEdge,
+            in: visibleFrame
+        )
+        overlayPanel.setFrame(resized, display: true, animate: false)
+    }
+
+    public func scheduleOverlaySizeSync() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let hostingView = self.overlayHostingView else { return }
+            hostingView.layoutSubtreeIfNeeded()
+            let fitting = hostingView.fittingSize
+            if fitting.height > 80 {
+                self.updateOverlayContentHeight(fitting.height)
+            }
+        }
+    }
+
+    public func startHeaderDrag(with event: NSEvent) {
+        overlayPanel?.performDrag(with: event)
+    }
+
+    // MARK: - Task, Timer & Reminder Actions
+
+    public func submitDraft(forceAsTask: Bool = false) {
+        let raw = draftText
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        if !forceAsTask {
+            switch SmartInputParser.parse(raw) {
+            case .timer(let duration, let label):
+                draftText = ""
+                startFocusTimer(duration: duration, label: label)
+                if preferences.autoHideOnSubmit && !preferences.isOverlayPinned {
+                    dismissOverlay(restoreFocus: true)
+                } else {
+                    requestInputFocus()
+                    scheduleOverlaySizeSync()
+                }
+                return
+
+            case .reminder(let fireDate, let text):
+                draftText = ""
+                scheduleReminder(text: text, fireDate: fireDate)
+                if preferences.autoHideOnSubmit && !preferences.isOverlayPinned {
+                    dismissOverlay(restoreFocus: true)
+                } else {
+                    requestInputFocus()
+                    scheduleOverlaySizeSync()
+                }
+                return
+
+            case .tasks:
+                break
+            }
+        }
+
+        let added = store.addFromRawInput(raw)
+        guard !added.isEmpty else { return }
+
+        draftText = ""
+        triggerReaction(.added(added.count))
+        onStatusBarNeedsRefresh?()
+
+        if preferences.autoHideOnSubmit && !preferences.isOverlayPinned {
+            dismissOverlay(restoreFocus: true)
+        } else {
+            requestInputFocus()
+            scheduleOverlaySizeSync()
+        }
+    }
+
+    public func startFocusTimer(duration: TimeInterval, label: String = "Focus") {
+        focusTimer.start(duration: duration, label: label)
+        triggerReaction(.timerStarted(FocusTimerSnapshot.formatDurationShort(duration)))
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func stopFocusTimer() {
+        focusTimer.stop()
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func scheduleReminder(text: String, fireDate: Date) {
+        reminderStore.add(text: text, fireDate: fireDate)
+        triggerReaction(.reminderSet)
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func deleteReminder(_ id: UUID) {
+        reminderStore.delete(id)
+        scheduleOverlaySizeSync()
+    }
+
+    public func completeReminderFromBubble(_ id: UUID) {
+        reminderStore.delete(id)
+        dismissBubble()
+        triggerReaction(.completed)
+        scheduleOverlaySizeSync()
+    }
+
+    public func snoozeReminderFromBubble(_ id: UUID, minutes: Int = 5) {
+        reminderStore.snooze(id, minutes: minutes)
+        dismissBubble()
+        triggerReaction(.reminderSet)
+        scheduleOverlaySizeSync()
+    }
+
+    public func showBubble(_ payload: ClippyBubblePayload) {
+        activeBubble = payload
+        guard let bubblePanel, let bubbleHostingView else { return }
+
+        bubbleHostingView.layoutSubtreeIfNeeded()
+        let fitting = bubbleHostingView.fittingSize
+        let size = CGSize(
+            width: max(300, ceil(fitting.width)),
+            height: max(96, ceil(fitting.height))
+        )
+
+        let screen = resolveTargetScreen()
+        let visibleFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let anchor: CGRect? = preferences.isCompanionVisible ? companionPanel?.frame : nil
+        let placement = PanelPlacement.overlayPlacement(size: size, anchoredTo: anchor, in: visibleFrame)
+
+        bubblePanel.setFrame(placement.frame, display: true)
+        bubblePanel.alphaValue = 0
+        bubblePanel.orderFrontRegardless()
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.18
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            bubblePanel.animator().alphaValue = 1
+        }
+    }
+
+    public func dismissBubble() {
+        activeBubble = nil
+        bubblePanel?.orderOut(nil)
+    }
+
+    public func clearDraft() {
+        draftText = ""
+        requestInputFocus()
+    }
+
+    public func toggleTodo(_ id: UUID) {
+        let wasCompleted = store.items.first(where: { $0.id == id })?.isCompleted ?? false
+        store.toggle(id)
+        onStatusBarNeedsRefresh?()
+
+        if !wasCompleted {
+            if store.openCount == 0 && store.hasItems {
+                triggerReaction(.allDone)
+            } else {
+                triggerReaction(.completed)
+            }
+        }
+    }
+
+    public func deleteTodo(_ id: UUID) {
+        store.delete(id)
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func updateTodoText(_ id: UUID, text: String) {
+        store.updateText(id, text: text)
+        scheduleOverlaySizeSync()
+    }
+
+    public func clearCompletedTodos() {
+        store.clearCompleted()
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func clearAllTodos() {
+        store.clearAll()
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    // MARK: - Companion & Preferences
+
+    public func setCompanionVisible(_ visible: Bool) {
+        preferences.isCompanionVisible = visible
+        if visible {
+            reclampCompanionToVisibleScreen()
+            companionPanel?.orderFrontRegardless()
+        } else {
+            companionPanel?.orderOut(nil)
+        }
+        onStatusBarNeedsRefresh?()
+    }
+
+    public func setCompanionStyle(_ style: CompanionStyle) {
+        preferences.companionStyle = style
+        onStatusBarNeedsRefresh?()
+    }
+
+    public func setTheme(_ theme: ClippyTheme) {
+        preferences.theme = theme
+        onStatusBarNeedsRefresh?()
+    }
+
+    public func togglePin() {
+        preferences.isOverlayPinned.toggle()
+    }
+
+    public func beginShortcutRecording() {
+        guard !isRecordingShortcut else { return }
+        hotKeyErrorMessage = nil
+        isRecordingShortcut = true
+        hotKeyManager.suspend()
+    }
+
+    public func endShortcutRecording() {
+        guard isRecordingShortcut else { return }
+        isRecordingShortcut = false
+        _ = hotKeyManager.resume()
+    }
+
+    @discardableResult
+    public func applyNewHotKey(_ spec: HotKeySpec) -> Bool {
+        isRecordingShortcut = false
+        _ = hotKeyManager.resume()
+
+        let previousSpec = preferences.hotKey
+        switch hotKeyManager.register(spec: spec) {
+        case .success:
+            preferences.hotKey = spec
+            hotKeyErrorMessage = nil
+            onStatusBarNeedsRefresh?()
+            return true
+        case .failure(let error):
+            hotKeyErrorMessage = error.localizedDescription
+            _ = hotKeyManager.register(spec: previousSpec)
+            return false
+        }
+    }
+
+    public func resetHotKeyToDefault() {
+        _ = applyNewHotKey(.default)
+    }
+
+    // MARK: - NSWindowDelegate
+
+    public func windowDidResignKey(_ notification: Notification) {
+        guard isOverlayVisible else { return }
+        guard !preferences.isOverlayPinned, !isRecordingShortcut else { return }
+
+        // Avoid closing right before CompanionPanel's click handler runs, which would cause a close-then-reopen bounce.
+        if preferences.isCompanionVisible,
+           let companionFrame = companionPanel?.frame,
+           companionFrame.contains(NSEvent.mouseLocation) {
+            return
+        }
+
+        dismissOverlay(restoreFocus: false)
+    }
+
+    // MARK: - Private Setup
+
+    private func setupCompanionPanel() {
+        let initialOrigin = computeInitialCompanionOrigin()
+        let panel = CompanionPanel(
+            contentRect: NSRect(origin: initialOrigin, size: companionWindowSize)
+        )
+
+        let rootView = CompanionBadgeView(coordinator: self)
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.frame = NSRect(origin: .zero, size: companionWindowSize)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+
+        panel.onClick = { [weak self] in
+            self?.toggleOverlay(preferredMode: .main, ignoreDebounce: true)
+        }
+        panel.onDragEnded = { [weak self] droppedOrigin in
+            self?.handleCompanionDragEnded(droppedOrigin)
+        }
+        panel.contextMenuProvider = { [weak self] in
+            self?.makeCompanionContextMenu() ?? NSMenu()
+        }
+
+        self.companionPanel = panel
+    }
+
+    private func setupOverlayPanel() {
+        let initialRect = NSRect(x: 0, y: 0, width: overlayWidth, height: currentMeasuredOverlayHeight)
+        let panel = OverlayPanel(contentRect: initialRect)
+        panel.delegate = self
+
+        let rootView = OverlayRootView(coordinator: self)
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.frame = NSRect(origin: .zero, size: initialRect.size)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+        self.overlayHostingView = hostingView
+
+        panel.onEscapePressed = { [weak self] in
+            self?.handleEscapeKey()
+        }
+        panel.onKeyEquivalent = { [weak self] event in
+            self?.handleOverlayKeyEquivalent(event) ?? false
+        }
+
+        self.overlayPanel = panel
+    }
+
+    private func setupSpeechBubblePanel() {
+        let initialRect = NSRect(x: 0, y: 0, width: 300, height: 112)
+        let panel = SpeechBubblePanel(contentRect: initialRect)
+        let rootView = SpeechBubbleView(coordinator: self)
+        let hostingView = NSHostingView(rootView: rootView)
+        hostingView.frame = NSRect(origin: .zero, size: initialRect.size)
+        hostingView.autoresizingMask = [.width, .height]
+        panel.contentView = hostingView
+        self.bubblePanel = panel
+        self.bubbleHostingView = hostingView
+    }
+
+    private func wireFocusAndTimeEngines() {
+        focusTimer.onTick = { [weak self] in
+            self?.onStatusBarNeedsRefresh?()
+        }
+        focusTimer.onCompleted = { [weak self] label, duration in
+            guard let self else { return }
+            self.triggerReaction(.timerDone)
+            self.notifications.playChime(.timerComplete)
+            self.showBubble(.timerFinished(label: label, duration: duration))
+            if !self.preferences.isCompanionVisible {
+                self.notifications.postSystemNotification(
+                    title: "\(label) finished!",
+                    body: "\(FocusTimerSnapshot.formatDurationShort(duration)) focus session complete."
+                )
+            }
+            self.onStatusBarNeedsRefresh?()
+            self.scheduleOverlaySizeSync()
+        }
+
+        calendarWhispers.onMeetingWhisper = { [weak self] meeting in
+            guard let self else { return }
+            self.notifications.playChime(.meetingWhisper)
+            self.showBubble(.meetingWhisper(meeting))
+            if !self.preferences.isCompanionVisible {
+                self.notifications.postSystemNotification(
+                    title: "\(meeting.title) (\(meeting.relativeStartLabel()))",
+                    body: meeting.joinURL != nil ? "Open Clippy to join the meeting." : "Upcoming calendar event."
+                )
+            }
+            self.scheduleOverlaySizeSync()
+        }
+        calendarWhispers.startIfEnabled()
+
+        reminderPollTask?.cancel()
+        reminderPollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self else { break }
+                let due = self.reminderStore.dueItems(at: Date())
+                for item in due {
+                    self.reminderStore.markFired(item.id)
+                    self.notifications.playChime(.reminderDue)
+                    self.showBubble(.reminderDue(item))
+                    if !self.preferences.isCompanionVisible {
+                        self.notifications.postSystemNotification(
+                            title: "Clippy Reminder",
+                            body: item.text
+                        )
+                    }
+                    self.scheduleOverlaySizeSync()
+                }
+            }
+        }
+    }
+
+    private func registerConfiguredHotKey() {
+        hotKeyManager.onHotKeyPressed = { [weak self] in
+            self?.toggleOverlay(preferredMode: .main, ignoreDebounce: true)
+        }
+
+        switch hotKeyManager.register(spec: preferences.hotKey) {
+        case .success:
+            hotKeyErrorMessage = nil
+        case .failure(let error):
+            hotKeyErrorMessage = error.localizedDescription
+        }
+    }
+
+    private func observeSystemEvents() {
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.reclampCompanionToVisibleScreen()
+            }
+        }
+
+        distributedSummonObserver = DistributedNotificationCenter.default().addObserver(
+            forName: Self.summonNotificationName,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.showOverlay(mode: .main)
+            }
+        }
+    }
+
+    private func handleEscapeKey() {
+        if isRecordingShortcut {
+            endShortcutRecording()
+            return
+        }
+        if isEditingTask {
+            isEditingTask = false
+            return
+        }
+        if overlayMode == .settings {
+            switchOverlayMode(to: .main)
+            return
+        }
+        dismissOverlay(restoreFocus: true)
+    }
+
+    private func handleOverlayKeyEquivalent(_ event: NSEvent) -> Bool {
+        guard !isRecordingShortcut else { return false }
+
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard flags == .command, let chars = event.charactersIgnoringModifiers?.lowercased() else {
+            return false
+        }
+
+        switch chars {
+        case "l", "n":
+            switchOverlayMode(to: .main)
+            return true
+        case ",":
+            switchOverlayMode(to: overlayMode == .settings ? .main : .settings)
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func handleCompanionDragEnded(_ droppedOrigin: CGPoint) {
+        guard let companionPanel else { return }
+        let center = CGPoint(
+            x: droppedOrigin.x + companionWindowSize.width / 2,
+            y: droppedOrigin.y + companionWindowSize.height / 2
+        )
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(center) })
+            ?? companionPanel.screen
+            ?? NSScreen.main
+        let visibleFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let clamped = PanelPlacement.clampCompanionOrigin(
+            droppedOrigin,
+            companionSize: companionWindowSize,
+            in: visibleFrame
+        )
+        companionPanel.setFrameOrigin(clamped)
+        preferences.companionOrigin = clamped
+
+        if isOverlayVisible, let overlayPanel {
+            let placement = PanelPlacement.overlayPlacement(
+                size: overlayPanel.frame.size,
+                anchoredTo: companionPanel.frame,
+                in: visibleFrame
+            )
+            currentAnchorEdge = placement.anchorEdge
+            overlayPanel.setFrame(placement.frame, display: true)
+        }
+    }
+
+    private func computeInitialCompanionOrigin() -> CGPoint {
+        if let saved = preferences.companionOrigin {
+            let center = CGPoint(
+                x: saved.x + companionWindowSize.width / 2,
+                y: saved.y + companionWindowSize.height / 2
+            )
+            if let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) {
+                return PanelPlacement.clampCompanionOrigin(
+                    saved,
+                    companionSize: companionWindowSize,
+                    in: screen.visibleFrame
+                )
+            }
+        }
+        let visibleFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        return PanelPlacement.defaultCompanionOrigin(in: visibleFrame, companionSize: companionWindowSize)
+    }
+
+    private func reclampCompanionToVisibleScreen() {
+        guard let companionPanel else { return }
+        let center = CGPoint(
+            x: companionPanel.frame.midX,
+            y: companionPanel.frame.midY
+        )
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? NSScreen.main
+        let visibleFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let clamped = PanelPlacement.clampCompanionOrigin(
+            companionPanel.frame.origin,
+            companionSize: companionWindowSize,
+            in: visibleFrame
+        )
+        companionPanel.setFrameOrigin(clamped)
+        preferences.companionOrigin = clamped
+    }
+
+    private func resolveTargetScreen() -> NSScreen? {
+        if preferences.isCompanionVisible, let companionPanel {
+            let center = CGPoint(x: companionPanel.frame.midX, y: companionPanel.frame.midY)
+            if let match = NSScreen.screens.first(where: { $0.frame.contains(center) }) {
+                return match
+            }
+            if let screen = companionPanel.screen {
+                return screen
+            }
+        }
+        let mouse = NSEvent.mouseLocation
+        return NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main
+    }
+
+    private func triggerReaction(_ newReaction: CompanionReaction) {
+        reactionClearTask?.cancel()
+        reaction = newReaction
+        reactionToken += 1
+
+        reactionClearTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled else { return }
+            self?.reaction = .none
+        }
+    }
+
+    private func makeCompanionContextMenu() -> NSMenu {
+        let menu = NSMenu()
+
+        let openTitle = store.openCount > 0
+            ? "Open Clippy (\(store.openCount) open) · \(preferences.hotKey.displayString)"
+            : "Open Clippy · \(preferences.hotKey.displayString)"
+        let openItem = NSMenuItem(
+            title: openTitle,
+            action: #selector(contextOpenMain),
+            keyEquivalent: ""
+        )
+        openItem.target = self
+        menu.addItem(openItem)
+
+        menu.addItem(.separator())
+
+        let avatarMenuItem = NSMenuItem(title: "Avatar", action: nil, keyEquivalent: "")
+        let avatarSubmenu = NSMenu()
+        for style in CompanionStyle.allCases {
+            let item = NSMenuItem(
+                title: style.displayName,
+                action: #selector(contextSelectStyle(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = style.rawValue
+            item.state = preferences.companionStyle == style ? .on : .off
+            avatarSubmenu.addItem(item)
+        }
+        avatarMenuItem.submenu = avatarSubmenu
+        menu.addItem(avatarMenuItem)
+
+        let colorMenuItem = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
+        let colorSubmenu = NSMenu()
+        for theme in ClippyTheme.allCases {
+            let item = NSMenuItem(
+                title: theme.displayName,
+                action: #selector(contextSelectTheme(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = theme.rawValue
+            item.image = theme.menuSwatchImage()
+            item.state = preferences.theme == theme ? .on : .off
+            colorSubmenu.addItem(item)
+        }
+        colorMenuItem.submenu = colorSubmenu
+        menu.addItem(colorMenuItem)
+
+        menu.addItem(.separator())
+
+        let hideItem = NSMenuItem(
+            title: "Hide Hovering Widget",
+            action: #selector(contextHideCompanion),
+            keyEquivalent: ""
+        )
+        hideItem.target = self
+        menu.addItem(hideItem)
+
+        let settingsItem = NSMenuItem(
+            title: "Settings…",
+            action: #selector(contextOpenSettings),
+            keyEquivalent: ""
+        )
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        menu.addItem(.separator())
+
+        let quitItem = NSMenuItem(
+            title: "Quit Clippy",
+            action: #selector(contextQuit),
+            keyEquivalent: ""
+        )
+        quitItem.target = self
+        menu.addItem(quitItem)
+
+        return menu
+    }
+
+    @objc private func contextOpenMain() {
+        showOverlay(mode: .main)
+    }
+
+    @objc private func contextSelectStyle(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let style = CompanionStyle(rawValue: raw) else {
+            return
+        }
+        setCompanionStyle(style)
+    }
+
+    @objc private func contextSelectTheme(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let theme = ClippyTheme(rawValue: raw) else {
+            return
+        }
+        setTheme(theme)
+    }
+
+    @objc private func contextHideCompanion() {
+        setCompanionVisible(false)
+    }
+
+    @objc private func contextOpenSettings() {
+        showOverlay(mode: .settings)
+    }
+
+    @objc private func contextQuit() {
+        NSApp.terminate(nil)
+    }
+}
