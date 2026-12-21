@@ -1,0 +1,2947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Clippy — Tasks and focus, one keystroke away on Mac</title>
+  <meta name="description" content="Press ⌥P anywhere on Mac to jot quick tasks, start ambient focus timers, and get gentle on-screen nudges — without leaving your window. Free for macOS 14+ and iPad." />
+  <meta name="theme-color" content="#F3F6FB" />
+
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://samaysalunke.github.io/clippy/" />
+  <meta property="og:site_name" content="Clippy" />
+  <meta property="og:title" content="Clippy — Tasks and focus, one keystroke away on Mac" />
+  <meta property="og:description" content="Press ⌥P anywhere on Mac to jot quick tasks, start ambient focus timers, and get gentle on-screen nudges — without leaving your window." />
+
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="Clippy — Tasks and focus, one keystroke away on Mac" />
+  <meta name="twitter:description" content="Press ⌥P anywhere on Mac to jot quick tasks, start ambient focus timers, and get gentle on-screen nudges — without leaving your window." />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --accent: #2E7AF5;
+      --accent-top: #4A94FC;
+      --accent-bottom: #2161D6;
+      --accent-ink: #1B58C8;
+      --accent-soft: rgba(46, 122, 245, 0.11);
+      --accent-ring: rgba(46, 122, 245, 0.34);
+      --cta-bg: #1D5CD4;
+      --cta-bg-hover: #174DB8;
+      --cta-shadow: rgba(29, 92, 212, 0.28);
+
+      --canvas: #F3F6FB;
+      --surface-subtle: #EAF0F8;
+      --ink: #0F172A;
+      --ink-secondary: #3E4F69;
+      --ink-muted: #55667E;
+      --hairline: rgba(15, 23, 42, 0.10);
+      --hairline-strong: rgba(15, 23, 42, 0.16);
+
+      --font-display: "Bricolage Grotesque", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+      --font-body: "Figtree", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      --font-macos: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", sans-serif;
+
+      --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+      --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+      background-color: var(--canvas);
+      color: var(--ink);
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-body);
+      font-size: 16px;
+      line-height: 1.55;
+      color: var(--ink);
+      background-color: var(--canvas);
+      background-image:
+        radial-gradient(64rem 42rem at 82% -6%, var(--accent-soft), transparent 68%),
+        radial-gradient(44rem 34rem at 8% 18%, rgba(255, 255, 255, 0.72), transparent 65%);
+      overflow-x: clip;
+      transition: background-color 300ms var(--ease-out-expo);
+    }
+
+    ::selection {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    :focus-visible {
+      outline: 2.5px solid var(--accent-ink);
+      outline-offset: 2px;
+      border-radius: 6px;
+    }
+
+    ::-webkit-scrollbar {
+      width: 9px;
+      height: 9px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(15, 23, 42, 0.16);
+      border-radius: 999px;
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(15, 23, 42, 0.28);
+      border: 2px solid transparent;
+      background-clip: content-box;
+    }
+
+    a {
+      color: inherit;
+      text-underline-offset: 3px;
+      text-decoration-thickness: 1.5px;
+    }
+
+    button {
+      font-family: inherit;
+      cursor: pointer;
+    }
+
+    .container {
+      width: min(1140px, 100% - clamp(2rem, 6vw, 4.5rem));
+      margin-inline: auto;
+    }
+
+    /* ── Top bar ─────────────────────────────────────────────────────────── */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-block: clamp(1.1rem, 2.2vw, 1.6rem);
+      gap: 1rem;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.62rem;
+      text-decoration: none;
+      color: var(--ink);
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: -0.02em;
+    }
+
+    .brand img {
+      width: 30px;
+      height: 30px;
+      display: block;
+      border-radius: 7px;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 1.25rem;
+      font-size: 0.92rem;
+      color: var(--ink-secondary);
+    }
+
+    .topbar-link {
+      text-decoration: none;
+      font-weight: 500;
+      padding: 0.35rem 0.2rem;
+      transition: color 180ms ease;
+    }
+
+    .topbar-link:hover {
+      color: var(--ink);
+    }
+
+    .version-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-ink);
+      background: var(--accent-soft);
+      padding: 0.28rem 0.68rem;
+      border-radius: 999px;
+      transition: color 240ms var(--ease-out-expo), background-color 240ms var(--ease-out-expo);
+    }
+
+    .version-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      transition: background-color 240ms var(--ease-out-expo);
+    }
+
+    /* ── Hero + Live Playground ──────────────────────────────────────────── */
+    .hero {
+      padding-top: clamp(1.2rem, 3.2vw, 2.6rem);
+      padding-bottom: clamp(3.5rem, 6.5vw, 5.25rem);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.12fr);
+      gap: clamp(2.25rem, 4.8vw, 4.5rem);
+      align-items: center;
+    }
+
+    .hero-grid > * {
+      min-width: 0;
+    }
+
+    .hero-copy {
+      max-width: 31rem;
+    }
+
+    .hero-copy h1 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(2.45rem, 4.35vw, 3.65rem);
+      font-weight: 700;
+      line-height: 1.04;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+
+    .hero-sub {
+      margin: 1.25rem 0 0;
+      font-size: clamp(1.03rem, 1.25vw, 1.14rem);
+      line-height: 1.62;
+      color: var(--ink-secondary);
+      max-width: 44ch;
+    }
+
+    .inline-kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--font-macos);
+      font-size: 0.84em;
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--ink);
+      background: #FFFFFF;
+      border: 1px solid var(--hairline-strong);
+      border-bottom-width: 2px;
+      border-radius: 6px;
+      padding: 0.12em 0.44em 0.14em;
+      vertical-align: 0.02em;
+      letter-spacing: 0.01em;
+    }
+
+    .cta-block {
+      margin-top: 2rem;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.9rem;
+    }
+
+    .cta-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.72rem;
+      min-height: 54px;
+      padding: 0.88rem 1.7rem;
+      border-radius: 13px;
+      background-color: var(--cta-bg);
+      color: #FFFFFF;
+      text-decoration: none;
+      font-size: 1.04rem;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      box-shadow: 0 14px 30px -12px var(--cta-shadow);
+      transition:
+        background-color 220ms var(--ease-out-expo),
+        transform 220ms var(--ease-out-expo),
+        box-shadow 220ms var(--ease-out-expo);
+    }
+
+    .cta-primary:hover {
+      background-color: var(--cta-bg-hover);
+      transform: translateY(-1.5px);
+      box-shadow: 0 18px 36px -12px var(--cta-shadow);
+    }
+
+    .cta-primary:active {
+      transform: translateY(0);
+    }
+
+    .cta-primary .cta-arrow {
+      transition: transform 220ms var(--ease-out-expo);
+    }
+
+    .cta-primary:hover .cta-arrow {
+      transform: translateY(2px);
+    }
+
+    .release-meta {
+      margin: 0;
+      font-size: 0.875rem;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.42rem;
+    }
+
+    .meta-sep {
+      opacity: 0.5;
+    }
+
+    .ipad-row {
+      margin: 0.15rem 0 0;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+
+    .ipad-link {
+      color: var(--accent-ink);
+      font-weight: 600;
+      text-decoration: underline;
+      text-decoration-color: var(--accent-ring);
+      transition: color 180ms ease, text-decoration-color 180ms ease;
+    }
+
+    .ipad-link:hover {
+      text-decoration-color: var(--accent-ink);
+    }
+
+    /* ── Interactive Mac Desk Stage ──────────────────────────────────────── */
+    .playground-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .desktop-stage {
+      position: relative;
+      border-radius: 22px;
+      overflow: hidden;
+      padding: 0;
+      background:
+        radial-gradient(120% 95% at 14% 12%, color-mix(in srgb, var(--accent-top) 24%, #E6EFFA), transparent 62%),
+        radial-gradient(90% 95% at 88% 84%, color-mix(in srgb, var(--accent-bottom) 20%, #DCE6F4), transparent 64%),
+        linear-gradient(155deg, #E8EFFA 0%, #D9E5F4 52%, #E5ECF7 100%);
+      box-shadow: 0 28px 60px -28px rgba(15, 23, 42, 0.24);
+      font-family: var(--font-macos);
+      transition: background 380ms var(--ease-out-expo);
+      user-select: none;
+    }
+
+    .desktop-stage[data-appearance="dark"] {
+      background:
+        radial-gradient(110% 90% at 18% 12%, color-mix(in srgb, var(--accent-top) 30%, #1B2538), transparent 62%),
+        radial-gradient(95% 95% at 86% 86%, color-mix(in srgb, var(--accent-bottom) 28%, #101726), transparent 65%),
+        linear-gradient(155deg, #161E2E 0%, #0F1522 58%, #172033 100%);
+      box-shadow: 0 28px 64px -26px rgba(2, 6, 23, 0.48);
+    }
+
+    /* Authentic translucent macOS Menu Bar inside stage */
+    .mac-menubar {
+      height: 30px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      color: rgba(15, 23, 42, 0.82);
+      background: rgba(255, 255, 255, 0.56);
+      backdrop-filter: blur(18px) saturate(160%);
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    }
+
+    .desktop-stage[data-appearance="dark"] .mac-menubar {
+      color: rgba(248, 250, 252, 0.86);
+      background: rgba(15, 20, 32, 0.58);
+      border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .menubar-left,
+    .menubar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .menubar-app {
+      opacity: 0.72;
+      font-weight: 500;
+    }
+
+    .menubar-clippy-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: rgba(15, 23, 42, 0.07);
+    }
+
+    .desktop-stage[data-appearance="dark"] .menubar-clippy-status {
+      background: rgba(255, 255, 255, 0.11);
+    }
+
+    .appearance-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      border: 0;
+      background: rgba(15, 23, 42, 0.08);
+      color: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      transition: background-color 160ms ease;
+    }
+
+    .appearance-toggle:hover {
+      background: rgba(15, 23, 42, 0.14);
+    }
+
+    .desktop-stage[data-appearance="dark"] .appearance-toggle {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .desktop-stage[data-appearance="dark"] .appearance-toggle:hover {
+      background: rgba(255, 255, 255, 0.2);
+    }
+
+    /* Stage interior holding the frosted overlay + floating companion */
+    .stage-canvas {
+      position: relative;
+      padding: 24px 22px 28px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 18px;
+      min-height: 392px;
+    }
+
+    /* Subtle translucent host window peeking behind Clippy to show overlay depth */
+    .stage-backdrop-window {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      width: 68%;
+      height: 76%;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.44);
+      border: 1px solid rgba(255, 255, 255, 0.52);
+      padding: 12px 14px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .desktop-stage[data-appearance="dark"] .stage-backdrop-window {
+      background: rgba(255, 255, 255, 0.055);
+      border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .backdrop-dots {
+      display: flex;
+      gap: 5px;
+    }
+
+    .backdrop-dots span {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.14);
+    }
+
+    .desktop-stage[data-appearance="dark"] .backdrop-dots span {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .backdrop-line {
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.065);
+    }
+
+    .desktop-stage[data-appearance="dark"] .backdrop-line {
+      background: rgba(255, 255, 255, 0.07);
+    }
+
+    /* ── Real Frosted-Glass Clippy Overlay (mirrors OverlayRootView.swift) ── */
+    .clippy-overlay {
+      position: relative;
+      z-index: 2;
+      --hud-bg: rgba(255, 255, 255, 0.84);
+      --hud-border: rgba(15, 23, 42, 0.10);
+      --hud-divider: rgba(15, 23, 42, 0.08);
+      --hud-ink: #111827;
+      --hud-secondary: #4B5563;
+      --hud-muted: #6B7280;
+      --hud-field: rgba(15, 23, 42, 0.045);
+      --hud-hover: rgba(15, 23, 42, 0.055);
+
+      width: min(376px, 100%);
+      flex: 0 1 376px;
+      border-radius: 16px;
+      background: var(--hud-bg);
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
+      border: 1px solid var(--hud-border);
+      box-shadow: 0 22px 48px -18px rgba(15, 23, 42, 0.22);
+      color: var(--hud-ink);
+      overflow: hidden;
+      transition:
+        background-color 240ms var(--ease-out-expo),
+        border-color 240ms var(--ease-out-expo),
+        box-shadow 240ms var(--ease-out-expo);
+    }
+
+    .desktop-stage[data-appearance="dark"] .clippy-overlay {
+      --hud-bg: rgba(27, 32, 43, 0.84);
+      --hud-border: rgba(255, 255, 255, 0.15);
+      --hud-divider: rgba(255, 255, 255, 0.10);
+      --hud-ink: #F8FAFC;
+      --hud-secondary: #CBD5E1;
+      --hud-muted: #94A3B8;
+      --hud-field: rgba(255, 255, 255, 0.07);
+      --hud-hover: rgba(255, 255, 255, 0.07);
+      box-shadow: 0 26px 56px -18px rgba(0, 0, 0, 0.56);
+    }
+
+    .clippy-overlay.is-pinned {
+      border-color: color-mix(in srgb, var(--accent) 55%, var(--hud-border));
+    }
+
+    .overlay-header {
+      height: 46px;
+      padding: 0 13px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 1px solid var(--hud-divider);
+    }
+
+    .overlay-avatar-mini {
+      width: 26px;
+      height: 26px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .overlay-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .open-pill {
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7.5px;
+      border-radius: 999px;
+      background: var(--cta-bg);
+      color: #FFFFFF;
+      transition: background-color 220ms ease;
+    }
+
+    .open-pill.all-done {
+      background: rgba(16, 150, 96, 0.15);
+      color: #0D7A4E;
+    }
+
+    .desktop-stage[data-appearance="dark"] .open-pill.all-done {
+      background: rgba(52, 211, 153, 0.18);
+      color: #6EE7B7;
+    }
+
+    .overlay-spacer {
+      flex: 1;
+    }
+
+    .hud-icon-btn {
+      width: 28px;
+      height: 28px;
+      border: 0;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--hud-muted);
+      display: grid;
+      place-items: center;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .hud-icon-btn:hover {
+      background: var(--hud-hover);
+      color: var(--hud-ink);
+    }
+
+    .hud-icon-btn.is-active {
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .desktop-stage[data-appearance="dark"] .hud-icon-btn.is-active {
+      color: var(--accent-top);
+    }
+
+    /* Quick Add inside overlay */
+    .overlay-quickadd {
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--hud-divider);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .quickadd-form {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 5px 5px 10px;
+      border-radius: 10px;
+      background: var(--hud-field);
+      border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+      transition: border-color 180ms ease;
+    }
+
+    .quickadd-form:focus-within {
+      border-color: var(--accent);
+    }
+
+    .quickadd-input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: transparent;
+      color: var(--hud-ink);
+      caret-color: var(--accent);
+      font-family: var(--font-macos);
+      font-size: 13px;
+      line-height: 1.4;
+      padding: 4px 0;
+      outline: none;
+    }
+
+    .quickadd-input::placeholder {
+      color: var(--hud-muted);
+    }
+
+    .quickadd-submit {
+      border: 0;
+      border-radius: 7.5px;
+      background: var(--cta-bg);
+      color: #FFFFFF;
+      font-size: 12px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 5.5px 11px;
+      flex-shrink: 0;
+      transition: background-color 180ms ease, opacity 180ms ease;
+    }
+
+    .quickadd-submit:disabled {
+      opacity: 0.42;
+      cursor: default;
+    }
+
+    .smart-chip {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--hud-ink);
+    }
+
+    .smart-chip.is-visible {
+      display: flex;
+    }
+
+    .smart-chip-icon {
+      color: var(--accent-ink);
+      display: flex;
+      flex-shrink: 0;
+    }
+
+    .desktop-stage[data-appearance="dark"] .smart-chip-icon {
+      color: var(--accent-top);
+    }
+
+    .smart-chip-text {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .smart-chip-alt {
+      border: 0;
+      background: transparent;
+      color: var(--hud-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+
+    .smart-chip-alt:hover {
+      background: var(--hud-hover);
+    }
+
+    .quick-presets {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      color: var(--hud-muted);
+    }
+
+    .preset-pill {
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 2.5px 8.5px;
+      transition: background-color 150ms ease, transform 150ms ease;
+    }
+
+    .desktop-stage[data-appearance="dark"] .preset-pill {
+      color: var(--accent-top);
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+
+    .preset-pill:hover {
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      transform: translateY(-0.5px);
+    }
+
+    /* Active Focus Timer & Reminder section inside overlay */
+    .overlay-focus {
+      padding: 9px 13px;
+      border-bottom: 1px solid var(--hud-divider);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .overlay-focus[hidden] {
+      display: none;
+    }
+
+    .timer-strip {
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .desktop-stage[data-appearance="dark"] .timer-strip {
+      background: color-mix(in srgb, var(--accent) 16%, transparent);
+    }
+
+    .timer-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .timer-icon {
+      color: var(--accent-ink);
+      display: flex;
+      flex-shrink: 0;
+    }
+
+    .desktop-stage[data-appearance="dark"] .timer-icon {
+      color: var(--accent-top);
+    }
+
+    .timer-label {
+      font-size: 12.5px;
+      font-weight: 600;
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .timer-digits {
+      font-size: 13.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-ink);
+    }
+
+    .desktop-stage[data-appearance="dark"] .timer-digits {
+      color: var(--accent-top);
+    }
+
+    .timer-digits.is-paused {
+      color: var(--hud-muted);
+    }
+
+    .timer-controls {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .timer-mini-btn {
+      border: 0;
+      border-radius: 5.5px;
+      background: rgba(15, 23, 42, 0.08);
+      color: var(--hud-secondary);
+      height: 22px;
+      min-width: 22px;
+      padding: 0 5px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .desktop-stage[data-appearance="dark"] .timer-mini-btn {
+      background: rgba(255, 255, 255, 0.11);
+    }
+
+    .timer-mini-btn:hover {
+      background: rgba(15, 23, 42, 0.14);
+      color: var(--hud-ink);
+    }
+
+    .desktop-stage[data-appearance="dark"] .timer-mini-btn:hover {
+      background: rgba(255, 255, 255, 0.19);
+    }
+
+    .timer-track {
+      height: 4px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+      overflow: hidden;
+    }
+
+    .timer-fill {
+      height: 100%;
+      width: 75%;
+      border-radius: 999px;
+      background: var(--accent);
+      transition: width 450ms linear, background-color 240ms ease;
+    }
+
+    .reminder-item {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 5px 9px;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.04);
+      font-size: 12px;
+    }
+
+    .desktop-stage[data-appearance="dark"] .reminder-item {
+      background: rgba(255, 255, 255, 0.06);
+    }
+
+    .reminder-time {
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      color: var(--accent-ink);
+    }
+
+    .desktop-stage[data-appearance="dark"] .reminder-time {
+      color: var(--accent-top);
+    }
+
+    .reminder-text {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Checklist inside overlay */
+    .overlay-tasks {
+      padding: 7px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      max-height: 184px;
+      overflow-y: auto;
+    }
+
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 5px 6px;
+      border-radius: 9px;
+      transition: background-color 140ms ease;
+    }
+
+    .task-row:hover {
+      background: var(--hud-hover);
+    }
+
+    .task-toggle {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: 1.75px solid rgba(100, 116, 139, 0.58);
+      background: transparent;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      color: transparent;
+      transition:
+        background-color 180ms var(--ease-out-expo),
+        border-color 180ms var(--ease-out-expo),
+        transform 220ms var(--ease-spring),
+        color 160ms ease;
+    }
+
+    .task-toggle:hover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+    }
+
+    .task-row.is-done .task-toggle {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+      transform: scale(1.04);
+    }
+
+    .task-text {
+      flex: 1;
+      font-size: 13.5px;
+      line-height: 1.35;
+      color: var(--hud-ink);
+      text-align: left;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .task-row.is-done .task-text {
+      color: var(--hud-muted);
+      text-decoration: line-through;
+      text-decoration-color: rgba(100, 116, 139, 0.65);
+    }
+
+    .overlay-footer {
+      padding: 7px 13px;
+      border-top: 1px solid var(--hud-divider);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--hud-muted);
+    }
+
+    .clear-done-btn {
+      border: 0;
+      border-radius: 7px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 11.5px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 4px 8.5px;
+      transition: background-color 140ms ease;
+    }
+
+    .desktop-stage[data-appearance="dark"] .clear-done-btn {
+      color: var(--accent-top);
+      background: color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    .clear-done-btn:hover {
+      background: color-mix(in srgb, var(--accent) 20%, transparent);
+    }
+
+    .clear-done-btn[hidden] {
+      display: none;
+    }
+
+    /* ── Floating Companion Badge + Live Progress Ring + Speech Bubble ───── */
+    .companion-dock {
+      position: relative;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      flex-shrink: 0;
+      padding-bottom: 14px;
+      transition: opacity 220ms var(--ease-out-expo), transform 260ms var(--ease-out-expo);
+    }
+
+    .companion-dock.is-hidden {
+      opacity: 0.22;
+      transform: scale(0.86);
+      filter: grayscale(0.6);
+    }
+
+    .speech-bubble {
+      position: absolute;
+      bottom: calc(100% + 2px);
+      right: -4px;
+      width: 248px;
+      padding: 11px 12px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(22px) saturate(175%);
+      -webkit-backdrop-filter: blur(22px) saturate(175%);
+      border: 1.2px solid color-mix(in srgb, var(--accent) 44%, transparent);
+      box-shadow: 0 18px 36px -14px rgba(15, 23, 42, 0.26);
+      color: #111827;
+      z-index: 6;
+      transform-origin: bottom right;
+      opacity: 0;
+      transform: translateY(8px) scale(0.94);
+      pointer-events: none;
+      transition: opacity 220ms var(--ease-out-expo), transform 260ms var(--ease-out-expo);
+    }
+
+    .desktop-stage[data-appearance="dark"] .speech-bubble {
+      background: rgba(27, 32, 43, 0.94);
+      color: #F8FAFC;
+      box-shadow: 0 20px 44px -12px rgba(0, 0, 0, 0.56);
+    }
+
+    .speech-bubble.is-open {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .speech-bubble::after {
+      content: "";
+      position: absolute;
+      bottom: -6px;
+      right: 28px;
+      width: 11px;
+      height: 11px;
+      background: #FAFBFD;
+      border-right: 1.2px solid color-mix(in srgb, var(--accent) 44%, transparent);
+      border-bottom: 1.2px solid color-mix(in srgb, var(--accent) 44%, transparent);
+      transform: rotate(45deg);
+    }
+
+    .desktop-stage[data-appearance="dark"] .speech-bubble::after {
+      background: #1B202B;
+    }
+
+    .bubble-top {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .bubble-icon {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .desktop-stage[data-appearance="dark"] .bubble-icon {
+      color: var(--accent-top);
+    }
+
+    .bubble-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.28;
+    }
+
+    .bubble-sub {
+      margin-top: 2px;
+      font-size: 11px;
+      color: #55667E;
+    }
+
+    .desktop-stage[data-appearance="dark"] .bubble-sub {
+      color: #94A3B8;
+    }
+
+    .bubble-actions {
+      margin-top: 9px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .bubble-btn-primary {
+      border: 0;
+      border-radius: 7px;
+      background: var(--cta-bg);
+      color: #FFFFFF;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4.5px 10px;
+    }
+
+    .bubble-btn-secondary {
+      border: 0;
+      border-radius: 7px;
+      background: rgba(15, 23, 42, 0.08);
+      color: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4.5px 9px;
+    }
+
+    .desktop-stage[data-appearance="dark"] .bubble-btn-secondary {
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .reaction-pill {
+      position: absolute;
+      top: -26px;
+      left: 50%;
+      transform: translate(-50%, 6px) scale(0.88);
+      opacity: 0;
+      font-size: 10.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: #FFFFFF;
+      background: var(--cta-bg);
+      padding: 2.5px 7.5px;
+      border-radius: 999px;
+      white-space: nowrap;
+      pointer-events: none;
+      transition: opacity 180ms ease, transform 240ms var(--ease-spring);
+    }
+
+    .reaction-pill.is-done {
+      background: #138A58;
+    }
+
+    .reaction-pill.is-showing {
+      opacity: 1;
+      transform: translate(-50%, 0) scale(1);
+    }
+
+    .badge-button {
+      position: relative;
+      width: 74px;
+      height: 74px;
+      border: 0;
+      padding: 0;
+      background: transparent;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      transition: transform 220ms var(--ease-spring);
+    }
+
+    .badge-button:hover {
+      transform: scale(1.05);
+    }
+
+    .badge-button.is-bouncing {
+      transform: scale(1.09) translateY(-3px);
+    }
+
+    .badge-ring-svg {
+      position: absolute;
+      inset: 0;
+      width: 74px;
+      height: 74px;
+      transform: rotate(-90deg);
+      pointer-events: none;
+    }
+
+    .badge-ring-bg {
+      fill: none;
+      stroke: color-mix(in srgb, var(--accent) 22%, transparent);
+      stroke-width: 3.6;
+    }
+
+    .badge-ring-fg {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 3.6;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 450ms linear, stroke 240ms ease, opacity 200ms ease;
+    }
+
+    .badge-ring-svg.is-inactive {
+      opacity: 0;
+    }
+
+    .badge-ring-svg.is-paused .badge-ring-fg {
+      opacity: 0.5;
+    }
+
+    .badge-glass {
+      width: 62px;
+      height: 62px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.84);
+      backdrop-filter: blur(22px) saturate(180%);
+      -webkit-backdrop-filter: blur(22px) saturate(180%);
+      border: 1.5px solid color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, 0.6));
+      box-shadow: 0 12px 24px -8px rgba(15, 23, 42, 0.28);
+      display: grid;
+      place-items: center;
+      transition: border-color 220ms ease, background-color 220ms ease;
+    }
+
+    .desktop-stage[data-appearance="dark"] .badge-glass {
+      background: rgba(30, 36, 48, 0.86);
+      box-shadow: 0 14px 28px -8px rgba(0, 0, 0, 0.55);
+    }
+
+    .badge-avatar-slot {
+      width: 38px;
+      height: 38px;
+      display: grid;
+      place-items: center;
+    }
+
+    .badge-count {
+      position: absolute;
+      top: 1px;
+      right: 1px;
+      min-width: 21px;
+      height: 21px;
+      padding: 0 5.5px;
+      border-radius: 999px;
+      background: var(--cta-bg);
+      color: #FFFFFF;
+      border: 1.8px solid #FFFFFF;
+      font-size: 11px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: grid;
+      place-items: center;
+      transition: background-color 220ms ease, transform 220ms var(--ease-spring), opacity 180ms ease;
+    }
+
+    .desktop-stage[data-appearance="dark"] .badge-count {
+      border-color: #1B2130;
+    }
+
+    .badge-count[hidden] {
+      display: none;
+    }
+
+    .badge-timer-pill {
+      position: absolute;
+      bottom: 2px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 2px 7.5px;
+      border-radius: 999px;
+      background: var(--cta-bg);
+      color: #FFFFFF;
+      border: 1.4px solid rgba(255, 255, 255, 0.9);
+      font-size: 10.5px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      transition: background-color 220ms ease, opacity 180ms ease;
+    }
+
+    .desktop-stage[data-appearance="dark"] .badge-timer-pill {
+      border-color: rgba(15, 23, 42, 0.6);
+    }
+
+    .badge-timer-pill.is-paused {
+      background: #64748B;
+    }
+
+    .badge-timer-pill[hidden] {
+      display: none;
+    }
+
+    /* ── Playground Customization Controls (6 Avatars + 7 Colors) ─────────── */
+    .customizer {
+      display: flex;
+      flex-direction: column;
+      gap: 0.78rem;
+      padding: 0.15rem 0.15rem 0;
+    }
+
+    .avatar-strip {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(0, 1fr));
+      gap: 0.45rem;
+    }
+
+    .avatar-choice {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.32rem;
+      padding: 0.56rem 0.25rem 0.48rem;
+      border-radius: 12px;
+      border: 1.5px solid transparent;
+      background: rgba(255, 255, 255, 0.64);
+      color: var(--ink-secondary);
+      font-size: 0.76rem;
+      font-weight: 600;
+      transition:
+        background-color 180ms var(--ease-out-expo),
+        border-color 180ms var(--ease-out-expo),
+        color 180ms ease,
+        transform 180ms var(--ease-out-expo);
+    }
+
+    .avatar-choice:hover {
+      background: #FFFFFF;
+      color: var(--ink);
+      transform: translateY(-1px);
+    }
+
+    .avatar-choice[aria-pressed="true"] {
+      background: #FFFFFF;
+      border-color: var(--accent);
+      color: var(--ink);
+      box-shadow: 0 6px 18px -10px var(--cta-shadow);
+    }
+
+    .avatar-thumb {
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+    }
+
+    .swatch-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      padding-top: 0.1rem;
+    }
+
+    .swatches-group {
+      display: flex;
+      align-items: center;
+      gap: 0.52rem;
+      flex-wrap: wrap;
+    }
+
+    .swatch-btn {
+      width: 28px;
+      height: 28px;
+      padding: 0;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      background: transparent;
+      display: grid;
+      place-items: center;
+      transition: transform 180ms var(--ease-spring), border-color 180ms ease;
+    }
+
+    .swatch-btn:hover {
+      transform: scale(1.1);
+    }
+
+    .swatch-btn[aria-pressed="true"] {
+      border-color: var(--ink);
+    }
+
+    .swatch-fill {
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      display: block;
+      box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.35);
+    }
+
+    .swatch-active-name {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      margin-left: 0.25rem;
+      min-width: 4.5rem;
+    }
+
+    .nudge-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      border: 1px solid var(--hairline-strong);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--ink-secondary);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 0.34rem 0.82rem;
+      transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease;
+    }
+
+    .nudge-trigger:hover {
+      background: #FFFFFF;
+      color: var(--ink);
+      border-color: var(--accent-ring);
+    }
+
+    /* ── 3-Step Friendly Install Strip (No boxed card cliché) ────────────── */
+    .install-section {
+      border-top: 1px solid var(--hairline);
+      padding-block: clamp(3.25rem, 6vw, 4.75rem);
+    }
+
+    .install-header {
+      max-width: 34rem;
+      margin-bottom: clamp(2rem, 4vw, 3rem);
+    }
+
+    .install-header h2 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: clamp(1.75rem, 3vw, 2.35rem);
+      font-weight: 700;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      color: var(--ink);
+      text-wrap: balance;
+    }
+
+    .install-header p {
+      margin: 0.65rem 0 0;
+      font-size: 1rem;
+      color: var(--ink-secondary);
+    }
+
+    .steps-strip {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .step-item {
+      padding: 1.65rem 2rem 1.4rem 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+    }
+
+    .step-item + .step-item {
+      padding-left: 2rem;
+      border-left: 1px solid var(--hairline);
+    }
+
+    .step-item:last-child {
+      padding-right: 0;
+    }
+
+    .step-head {
+      display: flex;
+      align-items: center;
+      gap: 0.72rem;
+    }
+
+    .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 0.84rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      transition: background-color 240ms ease, color 240ms ease;
+    }
+
+    .step-item h3 {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: 1.12rem;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+    }
+
+    .step-item p {
+      margin: 0;
+      font-size: 0.95rem;
+      line-height: 1.58;
+      color: var(--ink-secondary);
+      max-width: 34ch;
+    }
+
+    .inline-token {
+      display: inline-block;
+      font-size: 0.88em;
+      font-weight: 600;
+      color: var(--ink);
+      background: rgba(15, 23, 42, 0.06);
+      padding: 0.08em 0.42em;
+      border-radius: 5px;
+    }
+
+    /* Collapsible First-Time Mac Open Note */
+    .first-launch {
+      margin-top: 2rem;
+      max-width: 44rem;
+      border-top: 1px solid var(--hairline);
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .first-launch summary {
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      padding: 1rem 0.2rem;
+      font-size: 0.96rem;
+      font-weight: 600;
+      color: var(--ink);
+      cursor: pointer;
+      transition: color 160ms ease;
+    }
+
+    .first-launch summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .first-launch summary:hover {
+      color: var(--accent-ink);
+    }
+
+    .first-launch .shield-icon {
+      color: var(--accent-ink);
+      flex-shrink: 0;
+    }
+
+    .first-launch .chevron-icon {
+      margin-left: auto;
+      color: var(--ink-muted);
+      transition: transform 220ms var(--ease-out-expo);
+    }
+
+    .first-launch[open] .chevron-icon {
+      transform: rotate(180deg);
+    }
+
+    .first-launch-body {
+      padding: 0 0.2rem 1.25rem 2rem;
+      font-size: 0.93rem;
+      line-height: 1.62;
+      color: var(--ink-secondary);
+    }
+
+    .first-launch-body p {
+      margin: 0 0 0.75rem;
+      max-width: 62ch;
+    }
+
+    .first-launch-steps {
+      margin: 0;
+      padding-left: 1.2rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .first-launch-steps strong {
+      color: var(--ink);
+      font-weight: 600;
+    }
+
+    /* ── Footer ──────────────────────────────────────────────────────────── */
+    .footer {
+      border-top: 1px solid var(--hairline);
+      padding-block: 1.75rem 2.4rem;
+    }
+
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-size: 0.875rem;
+      color: var(--ink-muted);
+    }
+
+    .footer-brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .footer-brand img {
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+    }
+
+    .footer-links {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+    }
+
+    .footer-links a {
+      text-decoration: none;
+      font-weight: 500;
+      transition: color 160ms ease;
+    }
+
+    .footer-links a:hover {
+      color: var(--ink);
+      text-decoration: underline;
+    }
+
+    /* ── Responsive Breakpoints ──────────────────────────────────────────── */
+    @media (max-width: 1020px) {
+      .hero-grid {
+        grid-template-columns: 1fr;
+        gap: 2.5rem;
+      }
+
+      .hero-copy {
+        max-width: 38rem;
+      }
+
+      .steps-strip {
+        grid-template-columns: 1fr;
+      }
+
+      .step-item {
+        padding: 1.35rem 0;
+      }
+
+      .step-item + .step-item {
+        padding-left: 0;
+        border-left: 0;
+        border-top: 1px solid var(--hairline);
+      }
+
+      .step-item p {
+        max-width: 56ch;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .topbar-link {
+        display: none;
+      }
+
+      .menubar-app {
+        display: none;
+      }
+
+      .cta-primary {
+        width: 100%;
+      }
+
+      .stage-canvas {
+        flex-direction: column;
+        align-items: center;
+        padding: 16px 14px 22px;
+        gap: 16px;
+        min-height: 0;
+      }
+
+      .stage-backdrop-window {
+        width: calc(100% - 28px);
+        height: 55%;
+      }
+
+      .clippy-overlay {
+        width: 100%;
+        flex: none;
+      }
+
+      .companion-dock {
+        padding-bottom: 16px;
+      }
+
+      .speech-bubble {
+        width: min(248px, calc(100vw - 4rem));
+        right: 50%;
+        transform-origin: bottom center;
+        transform: translate(50%, 8px) scale(0.94);
+      }
+
+      .speech-bubble.is-open {
+        transform: translate(50%, 0) scale(1);
+      }
+
+      .speech-bubble::after {
+        right: calc(50% - 6px);
+      }
+
+      .avatar-strip {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+
+      .first-launch-body {
+        padding-left: 0.2rem;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="container topbar">
+    <a class="brand" href="#top" aria-label="Clippy home">
+      <img src="./icon.svg" alt="" width="30" height="30" />
+      <span>Clippy</span>
+    </a>
+
+    <div class="topbar-right">
+      <a class="topbar-link" href="#install">How to install</a>
+      <span class="version-chip" aria-label="Latest version">
+        <span class="version-dot" aria-hidden="true"></span>
+        <span id="nav-version">v2.0.1</span>
+      </span>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="container hero" aria-label="Download and live preview">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <h1>Jot tasks and focus without leaving your window.</h1>
+          <p class="hero-sub">
+            Press <kbd class="inline-kbd">⌥P</kbd> anywhere on Mac to capture quick tasks, start ambient focus timers, and get gentle on-screen nudges — right over whatever you're doing.
+          </p>
+
+          <div class="cta-block">
+            <a
+              class="cta-primary"
+              href="https://github.com/samaysalunke/clippy/releases/latest/download/Clippy-macOS.dmg"
+            >
+              <svg width="18" height="21" viewBox="0 0 18 22" fill="currentColor" aria-hidden="true">
+                <path d="M14.77 11.63c-.02-2.28 1.86-3.38 1.94-3.43-1.06-1.55-2.71-1.76-3.29-1.78-1.38-.14-2.72.83-3.42.83-.72 0-1.8-.81-2.97-.79-1.51.02-2.91.89-3.68 2.25-1.59 2.75-.41 6.81 1.12 9.04.76 1.09 1.65 2.31 2.82 2.27 1.14-.05 1.57-.73 2.94-.73 1.37 0 1.76.73 2.95.7 1.23-.02 2-1.1 2.74-2.2.88-1.27 1.24-2.51 1.25-2.57-.03-.01-2.38-.92-2.4-3.59zM12.51 4.9c.62-.76 1.04-1.81.92-2.87-.9.04-2 .61-2.64 1.36-.57.66-1.08 1.73-.94 2.76 1.01.08 2.04-.51 2.66-1.25z"/>
+              </svg>
+              <span>Download for Mac</span>
+              <svg class="cta-arrow" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M8 3v9.5"/>
+                <path d="M4.2 8.8 8 12.6l3.8-3.8"/>
+              </svg>
+            </a>
+
+            <p class="release-meta">
+              <span id="release-version">v2.0.1</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span id="release-size">1.3 MB</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span>macOS 14+ Apple Silicon</span>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <span>Free</span>
+            </p>
+
+            <p class="ipad-row">
+              Also on iPad?
+              <a
+                class="ipad-link"
+                href="https://github.com/samaysalunke/clippy/releases/latest/download/Clippy-iPad.swiftpm.zip"
+              >Download the iPad bundle</a>
+            </p>
+          </div>
+        </div>
+
+        <div class="playground-wrap" aria-label="Interactive Clippy preview">
+          <div class="desktop-stage" id="desktop-stage" data-appearance="light">
+            <div class="mac-menubar" aria-hidden="true">
+              <div class="menubar-left">
+                <svg width="11" height="13" viewBox="0 0 18 22" fill="currentColor">
+                  <path d="M14.77 11.63c-.02-2.28 1.86-3.38 1.94-3.43-1.06-1.55-2.71-1.76-3.29-1.78-1.38-.14-2.72.83-3.42.83-.72 0-1.8-.81-2.97-.79-1.51.02-2.91.89-3.68 2.25-1.59 2.75-.41 6.81 1.12 9.04.76 1.09 1.65 2.31 2.82 2.27 1.14-.05 1.57-.73 2.94-.73 1.37 0 1.76.73 2.95.7 1.23-.02 2-1.1 2.74-2.2.88-1.27 1.24-2.51 1.25-2.57-.03-.01-2.38-.92-2.4-3.59zM12.51 4.9c.62-.76 1.04-1.81.92-2.87-.9.04-2 .61-2.64 1.36-.57.66-1.08 1.73-.94 2.76 1.01.08 2.04-.51 2.66-1.25z"/>
+                </svg>
+                <span>Notes</span>
+                <span class="menubar-app">File</span>
+                <span class="menubar-app">Edit</span>
+              </div>
+              <div class="menubar-right">
+                <span class="menubar-clippy-status" id="menubar-status">
+                  <svg width="11" height="11" viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M 24 34 L 24 72 C 24 96 78 96 78 72 L 78 24 C 78 4 39 4 39 24 L 39 65 C 39 78 63 78 63 65 L 63 38"/>
+                  </svg>
+                  <span id="menubar-timer">18:42</span>
+                </span>
+                <button type="button" class="appearance-toggle" id="appearance-toggle" aria-label="Switch preview between Light and Dark Mode">
+                  <span id="appearance-icon"></span>
+                  <span id="appearance-label">Dark</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="stage-canvas">
+              <div class="stage-backdrop-window" aria-hidden="true">
+                <div class="backdrop-dots"><span></span><span></span><span></span></div>
+                <div class="backdrop-line" style="width: 34%;"></div>
+                <div class="backdrop-line" style="width: 58%;"></div>
+                <div class="backdrop-line" style="width: 46%;"></div>
+              </div>
+              <div class="clippy-overlay" id="clippy-overlay">
+                <div class="overlay-header">
+                  <div class="overlay-avatar-mini" id="overlay-avatar-mini" aria-hidden="true"></div>
+                  <span class="overlay-title">Clippy</span>
+                  <span class="open-pill" id="overlay-open-pill">3 open</span>
+                  <span class="overlay-spacer"></span>
+
+                  <button type="button" class="hud-icon-btn" id="toggle-companion-btn" title="Hide or show hovering companion" aria-label="Toggle floating companion badge" aria-pressed="false">
+                    <svg id="eye-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+                      <circle cx="12" cy="12" r="3"/>
+                    </svg>
+                  </button>
+
+                  <button type="button" class="hud-icon-btn" id="toggle-pin-btn" title="Pin overlay on screen" aria-label="Pin overlay on screen" aria-pressed="false">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M12 17v5"/>
+                      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z"/>
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="overlay-quickadd">
+                  <form class="quickadd-form" id="quickadd-form">
+                    <input
+                      type="text"
+                      class="quickadd-input"
+                      id="quickadd-input"
+                      placeholder='Task, "25m focus", or "in 15m call Alex"…'
+                      autocomplete="off"
+                      aria-label="Try typing a task or timer"
+                    />
+                    <button type="submit" class="quickadd-submit" id="quickadd-submit" disabled>Add</button>
+                  </form>
+
+                  <div class="smart-chip" id="smart-chip" aria-live="polite">
+                    <span class="smart-chip-icon" id="smart-chip-icon"></span>
+                    <span class="smart-chip-text" id="smart-chip-text"></span>
+                    <button type="button" class="smart-chip-alt" id="save-as-task-btn">Save as task</button>
+                  </div>
+
+                  <div class="quick-presets" id="quick-presets" hidden>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <line x1="10" x2="14" y1="2" y2="2"/>
+                      <line x1="12" x2="15" y1="14" y2="11"/>
+                      <circle cx="12" cy="14" r="8"/>
+                    </svg>
+                    <span>Quick focus:</span>
+                    <button type="button" class="preset-pill" data-mins="15">15m</button>
+                    <button type="button" class="preset-pill" data-mins="25">25m</button>
+                    <button type="button" class="preset-pill" data-mins="45">45m</button>
+                  </div>
+                </div>
+
+                <div class="overlay-focus" id="overlay-focus">
+                  <div class="timer-strip" id="timer-strip">
+                    <div class="timer-row">
+                      <span class="timer-icon" id="timer-icon" aria-hidden="true">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                          <line x1="10" x2="14" y1="2" y2="2"/>
+                          <line x1="12" x2="15" y1="14" y2="11"/>
+                          <circle cx="12" cy="14" r="8"/>
+                        </svg>
+                      </span>
+                      <span class="timer-label" id="timer-label">Focus</span>
+                      <span class="timer-digits" id="timer-digits">18:42</span>
+                      <div class="timer-controls">
+                        <button type="button" class="timer-mini-btn" id="timer-pause-btn" title="Pause or resume timer" aria-label="Pause focus timer">
+                          <svg id="timer-pause-icon" width="10" height="10" viewBox="0 0 16 16" fill="currentColor">
+                            <rect x="3" y="2.5" width="3.5" height="11" rx="1"/>
+                            <rect x="9.5" y="2.5" width="3.5" height="11" rx="1"/>
+                          </svg>
+                        </button>
+                        <button type="button" class="timer-mini-btn" id="timer-plus-btn" title="Add 5 minutes">+5m</button>
+                        <button type="button" class="timer-mini-btn" id="timer-stop-btn" title="Stop timer" aria-label="Stop focus timer">
+                          <svg width="9" height="9" viewBox="0 0 12 12" fill="currentColor">
+                            <rect x="1.5" y="1.5" width="9" height="9" rx="1.8"/>
+                          </svg>
+                        </button>
+                      </div>
+                    </div>
+                    <div class="timer-track" aria-hidden="true">
+                      <div class="timer-fill" id="timer-fill"></div>
+                    </div>
+                  </div>
+                  <div id="reminders-list"></div>
+                </div>
+
+                <div class="overlay-tasks" id="task-list" role="list" aria-label="Sample interactive checklist"></div>
+
+                <div class="overlay-footer">
+                  <span id="footer-summary">3 open · 1 done</span>
+                  <button type="button" class="clear-done-btn" id="clear-done-btn">Clear done (1)</button>
+                </div>
+              </div>
+
+              <div class="companion-dock" id="companion-dock">
+                <div class="speech-bubble" id="speech-bubble" role="status" aria-live="polite">
+                  <div class="bubble-top">
+                    <div class="bubble-icon" aria-hidden="true">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                        <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                      </svg>
+                    </div>
+                    <div>
+                      <div class="bubble-title" id="bubble-title">Focus session finished</div>
+                      <div class="bubble-sub" id="bubble-sub">25m focus · Gentle nudge from Clippy</div>
+                    </div>
+                  </div>
+                  <div class="bubble-actions">
+                    <button type="button" class="bubble-btn-primary" id="bubble-done-btn">Done</button>
+                    <button type="button" class="bubble-btn-secondary" id="bubble-snooze-btn">+5m more</button>
+                  </div>
+                </div>
+
+                <span class="reaction-pill" id="reaction-pill" aria-hidden="true">Done</span>
+
+                <button
+                  type="button"
+                  class="badge-button"
+                  id="companion-badge-btn"
+                  title="Click Clippy to preview a gentle nudge"
+                  aria-label="Floating Clippy companion — click to preview a gentle nudge"
+                >
+                  <svg class="badge-ring-svg" id="badge-ring-svg" viewBox="0 0 74 74" aria-hidden="true">
+                    <circle class="badge-ring-bg" cx="37" cy="37" r="33"/>
+                    <circle class="badge-ring-fg" id="badge-ring-fg" cx="37" cy="37" r="33"/>
+                  </svg>
+                  <span class="badge-glass">
+                    <span class="badge-avatar-slot" id="badge-avatar-slot" aria-hidden="true"></span>
+                  </span>
+                  <span class="badge-count" id="badge-count">3</span>
+                </button>
+
+                <span class="badge-timer-pill" id="badge-timer-pill">18:42</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="customizer">
+            <div class="avatar-strip" id="avatar-strip" role="group" aria-label="Choose a Clippy avatar"></div>
+
+            <div class="swatch-bar">
+              <div class="swatches-group" id="swatches-group" role="group" aria-label="Choose a Clippy color theme"></div>
+
+              <button type="button" class="nudge-trigger" id="preview-nudge-btn">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/>
+                  <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>
+                </svg>
+                <span>Preview nudge</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="container install-section" id="install" aria-labelledby="install-heading">
+      <div class="install-header">
+        <h2 id="install-heading">Up and running in a minute.</h2>
+        <p>No accounts, no browser tabs, and nothing extra to configure.</p>
+      </div>
+
+      <ol class="steps-strip">
+        <li class="step-item">
+          <div class="step-head">
+            <span class="step-num" aria-hidden="true">1</span>
+            <h3>Open and drag</h3>
+          </div>
+          <p>
+            Open <span class="inline-token">Clippy-macOS.dmg</span> and drag Clippy into your Applications folder.
+          </p>
+        </li>
+
+        <li class="step-item">
+          <div class="step-head">
+            <span class="step-num" aria-hidden="true">2</span>
+            <h3>Press <kbd class="inline-kbd">⌥P</kbd> anywhere</h3>
+          </div>
+          <p>
+            Jot a task, type <span class="inline-token">25m focus</span> for a calm countdown, or check off what's done — then hit Return to get right back to work.
+          </p>
+        </li>
+
+        <li class="step-item">
+          <div class="step-head">
+            <span class="step-num" aria-hidden="true">3</span>
+            <h3>Updates automatically</h3>
+          </div>
+          <p>
+            Whenever new features drop, Clippy quietly offers a one-click update right inside the app — no redownloading needed.
+          </p>
+        </li>
+      </ol>
+
+      <details class="first-launch">
+        <summary>
+          <svg class="shield-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
+          <span>First time opening on Mac?</span>
+          <svg class="chevron-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </summary>
+        <div class="first-launch-body">
+          <p>
+            Clippy is an independent Mac app and doesn't have Apple notarization yet, so macOS will ask you to confirm it just once when you open it for the first time:
+          </p>
+          <ol class="first-launch-steps">
+            <li>Open <strong>Clippy</strong> from Applications. If macOS says it couldn't verify the developer, click <strong>Done</strong> (or <strong>OK</strong>).</li>
+            <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down to the Security section, and click <strong>Open Anyway</strong> next to Clippy.</li>
+            <li>Confirm with Touch ID or your Mac password — after that, Clippy opens normally every time.</li>
+          </ol>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <footer class="container footer">
+    <div class="footer-inner">
+      <div class="footer-brand">
+        <img src="./icon.svg" alt="" width="20" height="20" />
+        <span>Clippy for Mac &amp; iPad · Made by Samay Salunke</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/samaysalunke/clippy/releases/latest/download/Clippy-macOS.dmg">Download for Mac</a>
+        <a href="https://github.com/samaysalunke/clippy/releases/latest/download/Clippy-iPad.swiftpm.zip">iPad bundle</a>
+        <a href="https://github.com/samaysalunke/clippy/releases/latest" rel="noopener noreferrer">What's new</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      "use strict";
+
+      /* Exact palette values from Sources/ClippyApp/Views/ThemePalette.swift,
+         paired with WCAG AA+ accessible ink & CTA shades (>= 5.6:1 on white). */
+      const THEMES = {
+        cobalt: {
+          name: "Cobalt",
+          accent: "#2E7AF5",
+          top: "#4A94FC",
+          bottom: "#2161D6",
+          ink: "#1B58C8",
+          cta: "#1D5CD4",
+          ctaHover: "#174DB8",
+          soft: "rgba(46, 122, 245, 0.11)",
+          ring: "rgba(46, 122, 245, 0.34)",
+          shadow: "rgba(29, 92, 212, 0.28)"
+        },
+        coral: {
+          name: "Coral",
+          accent: "#E8574F",
+          top: "#F57566",
+          bottom: "#CC3D3B",
+          ink: "#B82E2B",
+          cta: "#B9312F",
+          ctaHover: "#9D2725",
+          soft: "rgba(232, 87, 79, 0.11)",
+          ring: "rgba(232, 87, 79, 0.34)",
+          shadow: "rgba(185, 49, 47, 0.28)"
+        },
+        amber: {
+          name: "Amber",
+          accent: "#D1800A",
+          top: "#F0A324",
+          bottom: "#BA6B05",
+          ink: "#945200",
+          cta: "#9A5502",
+          ctaHover: "#804602",
+          soft: "rgba(209, 128, 10, 0.12)",
+          ring: "rgba(209, 128, 10, 0.35)",
+          shadow: "rgba(154, 85, 2, 0.28)"
+        },
+        mint: {
+          name: "Mint",
+          accent: "#1AA378",
+          top: "#2EC291",
+          bottom: "#128561",
+          ink: "#0C6E50",
+          cta: "#0E7655",
+          ctaHover: "#0B6145",
+          soft: "rgba(26, 163, 120, 0.12)",
+          ring: "rgba(26, 163, 120, 0.34)",
+          shadow: "rgba(14, 118, 85, 0.26)"
+        },
+        violet: {
+          name: "Violet",
+          accent: "#7859F0",
+          top: "#9678FC",
+          bottom: "#5E40D1",
+          ink: "#5436C4",
+          cta: "#5638C9",
+          ctaHover: "#462BAE",
+          soft: "rgba(120, 89, 240, 0.11)",
+          ring: "rgba(120, 89, 240, 0.34)",
+          shadow: "rgba(86, 56, 201, 0.28)"
+        },
+        rose: {
+          name: "Rose",
+          accent: "#D94585",
+          top: "#ED63A1",
+          bottom: "#BD306E",
+          ink: "#A8225D",
+          cta: "#AE2561",
+          ctaHover: "#921D50",
+          soft: "rgba(217, 69, 133, 0.11)",
+          ring: "rgba(217, 69, 133, 0.34)",
+          shadow: "rgba(174, 37, 97, 0.28)"
+        },
+        graphite: {
+          name: "Graphite",
+          accent: "#546378",
+          top: "#73859C",
+          bottom: "#3D4A5C",
+          ink: "#364252",
+          cta: "#333E4D",
+          ctaHover: "#252E3A",
+          soft: "rgba(84, 99, 120, 0.12)",
+          ring: "rgba(84, 99, 120, 0.34)",
+          shadow: "rgba(51, 62, 77, 0.28)"
+        }
+      };
+
+      const AVATARS = [
+        { id: "paperclip", name: "Clip" },
+        { id: "buddy", name: "Pip" },
+        { id: "robot", name: "Bot" },
+        { id: "cat", name: "Cat" },
+        { id: "ghost", name: "Ghost" },
+        { id: "minimal", name: "Minimal" }
+      ];
+
+      const state = {
+        themeId: "cobalt",
+        avatarId: "paperclip",
+        appearance: "light",
+        companionVisible: true,
+        pinned: false,
+        isBlinking: false,
+        isHovered: false,
+        isHappy: false,
+        bubbleOpen: false,
+        timer: {
+          active: true,
+          paused: false,
+          label: "Focus",
+          totalSec: 25 * 60,
+          remainingSec: 18 * 60 + 42
+        },
+        reminders: [],
+        tasks: [
+          { id: 1, text: "Send weekend photos to Maya", done: false },
+          { id: 2, text: "Reply to Dr. Patel's office", done: false },
+          { id: 3, text: "Book Friday train tickets", done: false },
+          { id: 4, text: "Pick up espresso beans", done: true }
+        ],
+        nextTaskId: 5
+      };
+
+      let reactionTimeout = null;
+      let happyTimeout = null;
+      let uidCounter = 0;
+
+      /* Render any of the 6 authored SVGs faithfully matching CompanionCharacterView.swift */
+      function renderAvatarSVG(styleId, themeId, opts) {
+        const t = THEMES[themeId];
+        const size = opts.size || 38;
+        const dark = Boolean(opts.dark);
+        const blinking = Boolean(opts.blinking);
+        const lookingUp = Boolean(opts.lookingUp);
+        const happy = Boolean(opts.happy);
+        const focused = Boolean(opts.focused);
+        const gid = "cg-" + styleId + "-" + themeId + "-" + (++uidCounter);
+
+        const gradDef =
+          '<defs><linearGradient id="' + gid + '" x1="0" y1="0" x2="1" y2="1">' +
+          '<stop offset="0%" stop-color="' + t.top + '"/>' +
+          '<stop offset="100%" stop-color="' + t.bottom + '"/>' +
+          "</linearGradient></defs>";
+
+        if (styleId === "paperclip") {
+          const stroke = themeId === "graphite" ? (dark ? "#E0E0E0" : "#3D3D3D") : t.accent;
+          const eyeW = focused ? 14.5 : 13;
+          const eyeH = blinking ? 3.2 : (happy ? 8.5 : (focused ? 11 : 16));
+          const eyeY = 40 + (lookingUp ? -4.5 : 0);
+          const eyeOuterH = Math.max(eyeH + 6.5, 10.5);
+          const outerFill = dark ? "#1F1F1F" : "#FFFFFF";
+          const innerFill = happy ? t.accent : (dark ? "#FFFFFF" : "#1A1A1A");
+          const lx = 53 - 12;
+          const rx = 53 + 12;
+          return (
+            '<svg width="' + size + '" height="' + size + '" viewBox="0 0 100 100" fill="none">' +
+            '<path d="M 24 34 L 24 72 C 24 96 78 96 78 72 L 78 24 C 78 4 39 4 39 24 L 39 65 C 39 78 63 78 63 65 L 63 38" stroke="' + stroke + '" stroke-width="8.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+            '<rect x="' + (lx - (eyeW + 6.5) / 2) + '" y="' + (eyeY - eyeOuterH / 2) + '" width="' + (eyeW + 6.5) + '" height="' + eyeOuterH + '" rx="' + ((eyeW + 6.5) / 2) + '" fill="' + outerFill + '"/>' +
+            '<rect x="' + (lx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="' + innerFill + '"/>' +
+            '<rect x="' + (rx - (eyeW + 6.5) / 2) + '" y="' + (eyeY - eyeOuterH / 2) + '" width="' + (eyeW + 6.5) + '" height="' + eyeOuterH + '" rx="' + ((eyeW + 6.5) / 2) + '" fill="' + outerFill + '"/>' +
+            '<rect x="' + (rx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="' + innerFill + '"/>' +
+            "</svg>"
+          );
+        }
+
+        if (styleId === "buddy") {
+          const eyeW = focused ? 14 : 12;
+          const eyeH = blinking ? 3.2 : (happy ? 7.5 : (focused ? 10.5 : 15.5));
+          const eyeY = 48 + (lookingUp ? -4 : 0);
+          const lx = 50 - 13.5;
+          const rx = 50 + 13.5;
+          return (
+            '<svg width="' + size + '" height="' + size + '" viewBox="0 0 100 100" fill="none">' +
+            gradDef +
+            '<rect x="8" y="8" width="84" height="84" rx="28" fill="url(#' + gid + ')"/>' +
+            '<rect x="' + (lx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="#FFFFFF"/>' +
+            '<rect x="' + (rx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="#FFFFFF"/>' +
+            "</svg>"
+          );
+        }
+
+        if (styleId === "robot") {
+          const eyeW = focused ? 14.5 : 12.5;
+          const eyeH = blinking ? 3.2 : (happy ? 7 : (focused ? 9.5 : 12.5));
+          const visorY = 43 + (lookingUp ? -3 : 0);
+          const eyeY = visorY + 15;
+          const lx = 50 - 13.5;
+          const rx = 50 + 13.5;
+          return (
+            '<svg width="' + size + '" height="' + size + '" viewBox="0 0 100 100" fill="none">' +
+            gradDef +
+            '<rect x="46.5" y="14" width="7" height="16" rx="3" fill="' + t.accent + '" opacity="0.88"/>' +
+            '<circle cx="50" cy="11.5" r="7.5" fill="' + t.top + '"/>' +
+            '<rect x="9" y="28" width="82" height="64" rx="22" fill="url(#' + gid + ')"/>' +
+            '<rect x="19" y="' + visorY + '" width="62" height="30" rx="12" fill="rgba(0,0,0,0.36)"/>' +
+            '<rect x="' + (lx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW * 0.4) + '" fill="#FFFFFF"/>' +
+            '<rect x="' + (rx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW * 0.4) + '" fill="#FFFFFF"/>' +
+            "</svg>"
+          );
+        }
+
+        if (styleId === "cat") {
+          const eyeW = focused ? 14 : 12;
+          const eyeH = blinking ? 3.2 : (happy ? 7.5 : (focused ? 10.5 : 15.5));
+          const eyeY = 53 + (lookingUp ? -4 : 0);
+          const lx = 50 - 14.5;
+          const rx = 50 + 14.5;
+          return (
+            '<svg width="' + size + '" height="' + size + '" viewBox="0 0 100 100" fill="none">' +
+            gradDef +
+            '<path transform="translate(4 4) scale(0.92)" d="M 14 50 L 16 14 Q 17 9 24 12 L 38 27 Q 50 24 62 27 L 76 12 Q 83 9 84 14 L 86 50 C 88 76 72 88 50 88 C 28 88 12 76 14 50 Z" fill="url(#' + gid + ')"/>' +
+            '<rect x="' + (lx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="#FFFFFF"/>' +
+            '<rect x="' + (rx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="#FFFFFF"/>' +
+            '<circle cx="50" cy="' + (eyeY + 13.5) + '" r="4.3" fill="rgba(255,255,255,0.88)"/>' +
+            "</svg>"
+          );
+        }
+
+        if (styleId === "ghost") {
+          const eyeW = focused ? 14 : 12;
+          const eyeH = blinking ? 3.2 : (happy ? 7.5 : (focused ? 10.5 : 15.5));
+          const eyeY = 46 + (lookingUp ? -4.5 : 0);
+          const lx = 50 - 13;
+          const rx = 50 + 13;
+          return (
+            '<svg width="' + size + '" height="' + size + '" viewBox="0 0 100 100" fill="none">' +
+            gradDef +
+            '<path transform="translate(5 4) scale(0.90 0.92)" d="M 16 82 L 16 44 C 16 6 84 6 84 44 L 84 82 Q 75.5 92 67 82 Q 58.5 72 50 82 Q 41.5 92 33 82 Q 24.5 72 16 82 Z" fill="url(#' + gid + ')"/>' +
+            '<rect x="' + (lx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="#FFFFFF"/>' +
+            '<rect x="' + (rx - eyeW / 2) + '" y="' + (eyeY - eyeH / 2) + '" width="' + eyeW + '" height="' + eyeH + '" rx="' + (eyeW / 2) + '" fill="#FFFFFF"/>' +
+            "</svg>"
+          );
+        }
+
+        /* Minimal paperclip symbol */
+        const minColor = themeId === "graphite" ? (dark ? "#F1F5F9" : "#1E293B") : t.accent;
+        return (
+          '<svg width="' + size + '" height="' + size + '" viewBox="0 0 100 100" fill="none">' +
+          '<path d="M 67 30 L 38 59 C 32.5 64.5 32.5 73.5 38 79 C 43.5 84.5 52.5 84.5 58 79 L 81 56 C 90.5 46.5 90.5 31.5 81 22 C 71.5 12.5 56.5 12.5 47 22 L 22 47 C 16 53 16 62.5 22 68.5" stroke="' + minColor + '" stroke-width="7.8" stroke-linecap="round" stroke-linejoin="round"/>' +
+          "</svg>"
+        );
+      }
+
+      /* Smart input parser matching SmartInputParser.swift */
+      function parseDuration(str) {
+        const m = str.trim().match(/^(?:(\d+)\s*(?:hours?|hrs?|h)\b\s*)?(?:(\d+)\s*(?:minutes?|mins?|m)\b\s*)?(?:(\d+)\s*(?:seconds?|secs?|s)\b\s*)?(.*)$/i);
+        if (!m) return null;
+        const h = m[1] ? parseInt(m[1], 10) : 0;
+        const min = m[2] ? parseInt(m[2], 10) : 0;
+        const s = m[3] ? parseInt(m[3], 10) : 0;
+        if (!m[1] && !m[2] && !m[3]) return null;
+        const total = h * 3600 + min * 60 + s;
+        if (total <= 0) return null;
+        return { seconds: Math.min(Math.max(total, 10), 12 * 3600), rest: (m[4] || "").trim() };
+      }
+
+      function parseSmartInput(raw) {
+        const line = raw.trim();
+        if (!line) return { kind: "empty" };
+
+        const timerTrim = line.replace(/^(\/timer|\/t|\/focus|timer:|timer)\s+/i, "");
+        const dur = parseDuration(timerTrim);
+        if (dur) {
+          return {
+            kind: "timer",
+            seconds: dur.seconds,
+            label: dur.rest || "Focus"
+          };
+        }
+
+        const remMatch = line.match(/^(?:(?:\/remind|\/r|remind(?:\s+me)?(?:\s+to)?)\s+)?in\s+(.+)$/i);
+        if (remMatch) {
+          const d = parseDuration(remMatch[1]);
+          if (d && d.rest) {
+            const fire = new Date(Date.now() + d.seconds * 1000);
+            return { kind: "reminder", fireDate: fire, text: d.rest.replace(/^to\s+/i, "") };
+          }
+        }
+
+        const atMatch = line.match(/^(?:(?:\/remind|\/r|remind(?:\s+me)?(?:\s+to)?)\s+)?at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\b\s*(.+)$/i);
+        if (atMatch && (atMatch[2] || atMatch[3])) {
+          let hour = parseInt(atMatch[1], 10);
+          const minute = atMatch[2] ? parseInt(atMatch[2], 10) : 0;
+          const ampm = atMatch[3] ? atMatch[3].toLowerCase() : null;
+          if (ampm) {
+            if (hour >= 1 && hour <= 12) {
+              hour = ampm === "am" ? (hour === 12 ? 0 : hour) : (hour === 12 ? 12 : hour + 12);
+            }
+          }
+          const fire = new Date();
+          fire.setHours(hour, minute, 0, 0);
+          if (fire.getTime() <= Date.now()) fire.setDate(fire.getDate() + 1);
+          return { kind: "reminder", fireDate: fire, text: atMatch[4].trim().replace(/^to\s+/i, "") };
+        }
+
+        return { kind: "task", text: line };
+      }
+
+      function formatClock(sec) {
+        const clamped = Math.max(0, Math.floor(sec));
+        const h = Math.floor(clamped / 3600);
+        const m = Math.floor((clamped % 3600) / 60);
+        const s = clamped % 60;
+        const pad = function (n) { return n < 10 ? "0" + n : "" + n; };
+        return h > 0 ? h + ":" + pad(m) + ":" + pad(s) : pad(m) + ":" + pad(s);
+      }
+
+      function formatDurationShort(sec) {
+        const m = Math.round(sec / 60);
+        if (m >= 60) {
+          const h = Math.floor(m / 60);
+          const rem = m % 60;
+          return rem ? h + "h " + rem + "m" : h + "h";
+        }
+        return m >= 1 ? m + "m" : sec + "s";
+      }
+
+      function formatTimeOfDay(date) {
+        return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      }
+
+      /* DOM references */
+      const rootStyle = document.documentElement.style;
+      const desktopStage = document.getElementById("desktop-stage");
+      const clippyOverlay = document.getElementById("clippy-overlay");
+      const overlayAvatarMini = document.getElementById("overlay-avatar-mini");
+      const badgeAvatarSlot = document.getElementById("badge-avatar-slot");
+      const overlayOpenPill = document.getElementById("overlay-open-pill");
+      const badgeCount = document.getElementById("badge-count");
+      const badgeTimerPill = document.getElementById("badge-timer-pill");
+      const badgeRingSvg = document.getElementById("badge-ring-svg");
+      const badgeRingFg = document.getElementById("badge-ring-fg");
+      const menubarTimer = document.getElementById("menubar-timer");
+      const companionDock = document.getElementById("companion-dock");
+      const companionBadgeBtn = document.getElementById("companion-badge-btn");
+      const reactionPill = document.getElementById("reaction-pill");
+      const speechBubble = document.getElementById("speech-bubble");
+      const bubbleTitle = document.getElementById("bubble-title");
+      const bubbleSub = document.getElementById("bubble-sub");
+      const taskList = document.getElementById("task-list");
+      const footerSummary = document.getElementById("footer-summary");
+      const clearDoneBtn = document.getElementById("clear-done-btn");
+      const overlayFocus = document.getElementById("overlay-focus");
+      const timerStrip = document.getElementById("timer-strip");
+      const timerLabel = document.getElementById("timer-label");
+      const timerDigits = document.getElementById("timer-digits");
+      const timerFill = document.getElementById("timer-fill");
+      const timerPauseBtn = document.getElementById("timer-pause-btn");
+      const timerPauseIcon = document.getElementById("timer-pause-icon");
+      const quickPresets = document.getElementById("quick-presets");
+      const remindersList = document.getElementById("reminders-list");
+      const quickaddForm = document.getElementById("quickadd-form");
+      const quickaddInput = document.getElementById("quickadd-input");
+      const quickaddSubmit = document.getElementById("quickadd-submit");
+      const smartChip = document.getElementById("smart-chip");
+      const smartChipIcon = document.getElementById("smart-chip-icon");
+      const smartChipText = document.getElementById("smart-chip-text");
+      const saveAsTaskBtn = document.getElementById("save-as-task-btn");
+      const avatarStrip = document.getElementById("avatar-strip");
+      const swatchesGroup = document.getElementById("swatches-group");
+      const appearanceToggle = document.getElementById("appearance-toggle");
+      const appearanceIcon = document.getElementById("appearance-icon");
+      const appearanceLabel = document.getElementById("appearance-label");
+      const toggleCompanionBtn = document.getElementById("toggle-companion-btn");
+      const eyeIcon = document.getElementById("eye-icon");
+      const togglePinBtn = document.getElementById("toggle-pin-btn");
+      const previewNudgeBtn = document.getElementById("preview-nudge-btn");
+
+      const RING_CIRCUMFERENCE = 2 * Math.PI * 33;
+      badgeRingFg.style.strokeDasharray = RING_CIRCUMFERENCE.toFixed(2);
+
+      function applyThemeTokens() {
+        const t = THEMES[state.themeId];
+        rootStyle.setProperty("--accent", t.accent);
+        rootStyle.setProperty("--accent-top", t.top);
+        rootStyle.setProperty("--accent-bottom", t.bottom);
+        rootStyle.setProperty("--accent-ink", t.ink);
+        rootStyle.setProperty("--accent-soft", t.soft);
+        rootStyle.setProperty("--accent-ring", t.ring);
+        rootStyle.setProperty("--cta-bg", t.cta);
+        rootStyle.setProperty("--cta-bg-hover", t.ctaHover);
+        rootStyle.setProperty("--cta-shadow", t.shadow);
+      }
+
+      function triggerReaction(label, isDone) {
+        reactionPill.textContent = label;
+        reactionPill.classList.toggle("is-done", Boolean(isDone));
+        reactionPill.classList.add("is-showing");
+        companionBadgeBtn.classList.add("is-bouncing");
+        state.isHappy = true;
+        renderAvatarsInStage();
+
+        clearTimeout(reactionTimeout);
+        clearTimeout(happyTimeout);
+        happyTimeout = setTimeout(function () {
+          companionBadgeBtn.classList.remove("is-bouncing");
+        }, 280);
+        reactionTimeout = setTimeout(function () {
+          reactionPill.classList.remove("is-showing");
+          state.isHappy = false;
+          renderAvatarsInStage();
+        }, 1450);
+      }
+
+      function renderAvatarsInStage() {
+        const isDark = state.appearance === "dark";
+        overlayAvatarMini.innerHTML = renderAvatarSVG(state.avatarId, state.themeId, {
+          size: 25,
+          dark: isDark,
+          happy: state.isHappy,
+          focused: state.timer.active && !state.timer.paused
+        });
+        badgeAvatarSlot.innerHTML = renderAvatarSVG(state.avatarId, state.themeId, {
+          size: 38,
+          dark: isDark,
+          blinking: state.isBlinking,
+          lookingUp: state.isHovered || state.bubbleOpen,
+          happy: state.isHappy,
+          focused: state.timer.active && !state.timer.paused
+        });
+      }
+
+      function renderAvatarPicker() {
+        avatarStrip.innerHTML = "";
+        AVATARS.forEach(function (av) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "avatar-choice";
+          btn.setAttribute("aria-pressed", state.avatarId === av.id ? "true" : "false");
+          btn.innerHTML =
+            '<span class="avatar-thumb" aria-hidden="true">' +
+            renderAvatarSVG(av.id, state.themeId, { size: 28, dark: false }) +
+            "</span><span>" + av.name + "</span>";
+          btn.addEventListener("click", function () {
+            state.avatarId = av.id;
+            renderAvatarPicker();
+            renderAvatarsInStage();
+            triggerReaction(av.name, false);
+          });
+          avatarStrip.appendChild(btn);
+        });
+      }
+
+      function renderSwatches() {
+        swatchesGroup.innerHTML = "";
+        Object.keys(THEMES).forEach(function (key) {
+          const t = THEMES[key];
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "swatch-btn";
+          btn.title = t.name;
+          btn.setAttribute("aria-label", t.name + " color theme");
+          btn.setAttribute("aria-pressed", state.themeId === key ? "true" : "false");
+          btn.innerHTML = '<span class="swatch-fill" style="background: linear-gradient(135deg, ' + t.top + ', ' + t.bottom + ');"></span>';
+          btn.addEventListener("click", function () {
+            state.themeId = key;
+            applyThemeTokens();
+            renderSwatches();
+            renderAvatarPicker();
+            renderAvatarsInStage();
+          });
+          swatchesGroup.appendChild(btn);
+        });
+
+        const activeLabel = document.createElement("span");
+        activeLabel.className = "swatch-active-name";
+        activeLabel.textContent = THEMES[state.themeId].name;
+        swatchesGroup.appendChild(activeLabel);
+      }
+
+      function renderTasks() {
+        const openCount = state.tasks.filter(function (item) { return !item.done; }).length;
+        const doneCount = state.tasks.length - openCount;
+
+        taskList.innerHTML = "";
+        state.tasks.forEach(function (item) {
+          const row = document.createElement("div");
+          row.className = "task-row" + (item.done ? " is-done" : "");
+          row.setAttribute("role", "listitem");
+
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "task-toggle";
+          toggle.setAttribute("aria-label", (item.done ? "Mark incomplete: " : "Mark complete: ") + item.text);
+          toggle.setAttribute("aria-pressed", item.done ? "true" : "false");
+          toggle.innerHTML =
+            '<svg width="11" height="11" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M2.5 7.4 5.6 10.5 11.5 3.8"/>' +
+            "</svg>";
+
+          const textBtn = document.createElement("button");
+          textBtn.type = "button";
+          textBtn.className = "task-text";
+          textBtn.textContent = item.text;
+
+          function onToggle() {
+            item.done = !item.done;
+            renderTasks();
+            const remaining = state.tasks.filter(function (x) { return !x.done; }).length;
+            if (item.done) {
+              triggerReaction(remaining === 0 ? "All done" : "Done", true);
+            }
+          }
+
+          toggle.addEventListener("click", onToggle);
+          textBtn.addEventListener("click", onToggle);
+
+          row.appendChild(toggle);
+          row.appendChild(textBtn);
+          taskList.appendChild(row);
+        });
+
+        if (openCount > 0) {
+          overlayOpenPill.textContent = openCount + " open";
+          overlayOpenPill.classList.remove("all-done");
+          badgeCount.textContent = openCount > 99 ? "99+" : String(openCount);
+          badgeCount.hidden = false;
+        } else {
+          overlayOpenPill.textContent = "All done";
+          overlayOpenPill.classList.add("all-done");
+          badgeCount.hidden = true;
+        }
+
+        if (doneCount === 0) {
+          footerSummary.textContent = openCount === 1 ? "1 task" : openCount + " tasks";
+          clearDoneBtn.hidden = true;
+        } else {
+          footerSummary.textContent = openCount + " open · " + doneCount + " done";
+          clearDoneBtn.textContent = "Clear done (" + doneCount + ")";
+          clearDoneBtn.hidden = false;
+        }
+      }
+
+      function renderTimerAndReminders() {
+        const tm = state.timer;
+        const hasFocusArea = tm.active || state.reminders.length > 0;
+        overlayFocus.hidden = !hasFocusArea;
+        timerStrip.hidden = !tm.active;
+
+        const hasDraft = quickaddInput.value.trim().length > 0;
+        quickPresets.hidden = tm.active || hasDraft;
+
+        if (tm.active) {
+          const clock = formatClock(tm.remainingSec);
+          const frac = tm.totalSec > 0 ? Math.max(0, Math.min(1, tm.remainingSec / tm.totalSec)) : 0;
+
+          timerLabel.textContent = tm.label;
+          timerDigits.textContent = clock;
+          timerDigits.classList.toggle("is-paused", tm.paused);
+          timerFill.style.width = Math.max(2, frac * 100).toFixed(2) + "%";
+
+          badgeRingSvg.classList.remove("is-inactive");
+          badgeRingSvg.classList.toggle("is-paused", tm.paused);
+          badgeRingFg.style.strokeDashoffset = (RING_CIRCUMFERENCE * (1 - frac)).toFixed(2);
+
+          badgeTimerPill.hidden = false;
+          badgeTimerPill.classList.toggle("is-paused", tm.paused);
+          badgeTimerPill.textContent = tm.paused ? "Paused · " + clock : clock;
+
+          menubarTimer.textContent = clock;
+
+          timerPauseBtn.setAttribute("aria-label", tm.paused ? "Resume focus timer" : "Pause focus timer");
+          timerPauseIcon.innerHTML = tm.paused
+            ? '<path d="M4.2 2.7a.8.8 0 0 1 1.2-.68l7.8 4.8a.8.8 0 0 1 0 1.36l-7.8 4.8a.8.8 0 0 1-1.2-.68V2.7Z"/>'
+            : '<rect x="3" y="2.5" width="3.5" height="11" rx="1"/><rect x="9.5" y="2.5" width="3.5" height="11" rx="1"/>';
+        } else {
+          badgeRingSvg.classList.add("is-inactive");
+          badgeTimerPill.hidden = true;
+          const openCount = state.tasks.filter(function (x) { return !x.done; }).length;
+          menubarTimer.textContent = openCount > 0 ? openCount + " open" : "Ready";
+        }
+
+        remindersList.innerHTML = "";
+        state.reminders.slice(0, 3).forEach(function (rem) {
+          const el = document.createElement("div");
+          el.className = "reminder-item";
+          el.innerHTML =
+            '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="color: var(--accent); flex-shrink: 0;">' +
+            '<path d="M12 2a7 7 0 0 0-7 7v4.3l-1.7 2.6a1 1 0 0 0 .84 1.55h15.72a1 1 0 0 0 .84-1.55L19 13.3V9a7 7 0 0 0-7-7Zm0 20a3 3 0 0 0 2.82-2H9.18A3 3 0 0 0 12 22Z"/>' +
+            "</svg>" +
+            '<span class="reminder-time">' + formatTimeOfDay(rem.fireDate) + "</span>" +
+            '<span class="reminder-text"></span>';
+          el.querySelector(".reminder-text").textContent = rem.text;
+          remindersList.appendChild(el);
+        });
+      }
+
+      function renderSmartIntent() {
+        const parsed = parseSmartInput(quickaddInput.value);
+        quickaddSubmit.disabled = parsed.kind === "empty";
+
+        if (parsed.kind === "timer") {
+          const shortDur = formatDurationShort(parsed.seconds);
+          quickaddSubmit.textContent = "Start " + shortDur;
+          smartChipIcon.innerHTML =
+            '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/>' +
+            "</svg>";
+          smartChipText.textContent = "Timer · " + shortDur + " — " + parsed.label;
+          smartChip.classList.add("is-visible");
+        } else if (parsed.kind === "reminder") {
+          quickaddSubmit.textContent = "Remind";
+          smartChipIcon.innerHTML =
+            '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' +
+            "</svg>";
+          smartChipText.textContent = "Remind at " + formatTimeOfDay(parsed.fireDate) + " — " + parsed.text;
+          smartChip.classList.add("is-visible");
+        } else {
+          quickaddSubmit.textContent = "Add";
+          smartChip.classList.remove("is-visible");
+        }
+
+        quickPresets.hidden = state.timer.active || parsed.kind !== "empty";
+      }
+
+      function startTimer(seconds, label) {
+        state.timer.active = true;
+        state.timer.paused = false;
+        state.timer.label = label || "Focus";
+        state.timer.totalSec = seconds;
+        state.timer.remainingSec = seconds;
+        state.bubbleOpen = false;
+        speechBubble.classList.remove("is-open");
+        renderTimerAndReminders();
+        renderAvatarsInStage();
+        triggerReaction(formatDurationShort(seconds), false);
+      }
+
+      function addTask(text) {
+        const clean = text.trim();
+        if (!clean) return;
+        state.tasks.unshift({ id: state.nextTaskId++, text: clean, done: false });
+        renderTasks();
+        triggerReaction("+1", false);
+      }
+
+      function submitDraft(forceTask) {
+        const raw = quickaddInput.value;
+        const parsed = parseSmartInput(raw);
+        if (parsed.kind === "empty") return;
+
+        if (forceTask || parsed.kind === "task") {
+          addTask(raw);
+        } else if (parsed.kind === "timer") {
+          startTimer(parsed.seconds, parsed.label);
+        } else if (parsed.kind === "reminder") {
+          state.reminders.unshift({ fireDate: parsed.fireDate, text: parsed.text });
+          renderTimerAndReminders();
+          triggerReaction("Set", false);
+        }
+
+        quickaddInput.value = "";
+        renderSmartIntent();
+      }
+
+      function openNudge(title, subtitle) {
+        reactionPill.classList.remove("is-showing");
+        bubbleTitle.textContent = title;
+        bubbleSub.textContent = subtitle;
+        state.bubbleOpen = true;
+        speechBubble.classList.add("is-open");
+        renderAvatarsInStage();
+      }
+
+      function closeNudge() {
+        state.bubbleOpen = false;
+        speechBubble.classList.remove("is-open");
+        renderAvatarsInStage();
+      }
+
+      function renderAppearanceToggle() {
+        const isDark = state.appearance === "dark";
+        desktopStage.setAttribute("data-appearance", state.appearance);
+        appearanceLabel.textContent = isDark ? "Light" : "Dark";
+        appearanceIcon.innerHTML = isDark
+          ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>'
+          : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>';
+        renderAvatarsInStage();
+      }
+
+      /* Wire events */
+      quickaddInput.addEventListener("input", renderSmartIntent);
+      quickaddForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        submitDraft(false);
+      });
+      saveAsTaskBtn.addEventListener("click", function () {
+        submitDraft(true);
+      });
+
+      quickPresets.querySelectorAll(".preset-pill").forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          const mins = parseInt(pill.getAttribute("data-mins"), 10);
+          startTimer(mins * 60, "Focus");
+        });
+      });
+
+      timerPauseBtn.addEventListener("click", function () {
+        if (!state.timer.active) return;
+        state.timer.paused = !state.timer.paused;
+        renderTimerAndReminders();
+        renderAvatarsInStage();
+      });
+
+      document.getElementById("timer-plus-btn").addEventListener("click", function () {
+        if (!state.timer.active) return;
+        state.timer.remainingSec += 300;
+        state.timer.totalSec += 300;
+        renderTimerAndReminders();
+        triggerReaction("+5m", false);
+      });
+
+      document.getElementById("timer-stop-btn").addEventListener("click", function () {
+        state.timer.active = false;
+        state.timer.paused = false;
+        renderTimerAndReminders();
+        renderAvatarsInStage();
+      });
+
+      clearDoneBtn.addEventListener("click", function () {
+        state.tasks = state.tasks.filter(function (x) { return !x.done; });
+        renderTasks();
+        triggerReaction("Cleared", true);
+      });
+
+      appearanceToggle.addEventListener("click", function () {
+        state.appearance = state.appearance === "light" ? "dark" : "light";
+        renderAppearanceToggle();
+      });
+
+      toggleCompanionBtn.addEventListener("click", function () {
+        state.companionVisible = !state.companionVisible;
+        companionDock.classList.toggle("is-hidden", !state.companionVisible);
+        toggleCompanionBtn.classList.toggle("is-active", !state.companionVisible);
+        toggleCompanionBtn.setAttribute("aria-pressed", !state.companionVisible ? "true" : "false");
+        eyeIcon.innerHTML = state.companionVisible
+          ? '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>'
+          : '<path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/>';
+      });
+
+      togglePinBtn.addEventListener("click", function () {
+        state.pinned = !state.pinned;
+        clippyOverlay.classList.toggle("is-pinned", state.pinned);
+        togglePinBtn.classList.toggle("is-active", state.pinned);
+        togglePinBtn.setAttribute("aria-pressed", state.pinned ? "true" : "false");
+      });
+
+      companionBadgeBtn.addEventListener("mouseenter", function () {
+        state.isHovered = true;
+        renderAvatarsInStage();
+      });
+      companionBadgeBtn.addEventListener("mouseleave", function () {
+        state.isHovered = false;
+        renderAvatarsInStage();
+      });
+      companionBadgeBtn.addEventListener("click", function () {
+        if (state.bubbleOpen) {
+          closeNudge();
+        } else {
+          openNudge("Design sync in 3 min", "Gentle nudge · Click to join or dismiss");
+        }
+      });
+
+      previewNudgeBtn.addEventListener("click", function () {
+        if (state.bubbleOpen) {
+          closeNudge();
+        } else {
+          openNudge("Focus session finished!", "25m focus complete · Take a quick breather");
+        }
+      });
+
+      document.getElementById("bubble-done-btn").addEventListener("click", function () {
+        closeNudge();
+        triggerReaction("Done", true);
+      });
+
+      document.getElementById("bubble-snooze-btn").addEventListener("click", function () {
+        closeNudge();
+        startTimer(5 * 60, "Focus");
+      });
+
+      /* Live 1-second timer tick */
+      setInterval(function () {
+        if (state.timer.active && !state.timer.paused) {
+          if (state.timer.remainingSec > 1) {
+            state.timer.remainingSec -= 1;
+            renderTimerAndReminders();
+          } else {
+            const label = state.timer.label;
+            const dur = formatDurationShort(state.timer.totalSec);
+            state.timer.active = false;
+            state.timer.remainingSec = 0;
+            renderTimerAndReminders();
+            renderAvatarsInStage();
+            openNudge(label + " finished!", dur + " focus session complete");
+          }
+        }
+      }, 1000);
+
+      /* Natural 4.4s companion blink matching CompanionBadgeView.swift */
+      setInterval(function () {
+        if (!state.companionVisible) return;
+        state.isBlinking = true;
+        renderAvatarsInStage();
+        setTimeout(function () {
+          state.isBlinking = false;
+          renderAvatarsInStage();
+        }, 135);
+      }, 4400);
+
+      /* Initial paint */
+      applyThemeTokens();
+      renderAppearanceToggle();
+      renderSwatches();
+      renderAvatarPicker();
+      renderTasks();
+      renderTimerAndReminders();
+      renderSmartIntent();
+
+      /* Live GitHub release version & DMG size (silent fallback to v2.0.1 · 1.3 MB) */
+      (function fetchLatestRelease() {
+        if (typeof fetch !== "function") return;
+        fetch("https://api.github.com/repos/samaysalunke/clippy/releases/latest", {
+          headers: { Accept: "application/vnd.github+json" }
+        })
+          .then(function (res) { return res.ok ? res.json() : null; })
+          .then(function (data) {
+            if (!data || typeof data.tag_name !== "string") return;
+            const tag = data.tag_name.trim();
+            if (tag) {
+              const verText = tag.charAt(0) === "v" ? tag : "v" + tag;
+              const navVer = document.getElementById("nav-version");
+              const relVer = document.getElementById("release-version");
+              if (navVer) navVer.textContent = verText;
+              if (relVer) relVer.textContent = verText;
+            }
+            if (Array.isArray(data.assets)) {
+              const dmg = data.assets.find(function (a) {
+                return a && typeof a.name === "string" && a.name.toLowerCase().endsWith(".dmg");
+              });
+              if (dmg && typeof dmg.size === "number" && dmg.size > 0) {
+                const mb = (dmg.size / (1024 * 1024)).toFixed(1) + " MB";
+                const relSize = document.getElementById("release-size");
+                if (relSize) relSize.textContent = mb;
+              }
+            }
+          })
+          .catch(function () {
+            /* Graceful silent fallback to v2.0.1 · 1.3 MB */
+          });
+      })();
+    })();
+  </script>
+</body>
+</html>

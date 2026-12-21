@@ -98,7 +98,8 @@ struct SettingsInlineView: View {
 
                 LazyVGrid(columns: avatarColumns, spacing: 6) {
                     ForEach(CompanionStyle.allCases) { style in
-                        let isSelected = coordinator.preferences.companionStyle == style
+                        let isSelected = !coordinator.preferences.useCustomAvatar
+                            && coordinator.preferences.companionStyle == style
                         Button {
                             coordinator.setCompanionStyle(style)
                         } label: {
@@ -132,6 +133,9 @@ struct SettingsInlineView: View {
                         .buttonStyle(.plain)
                     }
                 }
+
+                // Compact custom photo upload row
+                customAvatarRow
             }
 
             Divider().opacity(0.4)
@@ -242,7 +246,40 @@ struct SettingsInlineView: View {
 
             Divider().opacity(0.4)
 
-            // 4. Auto-hide toggle
+            // 4. Daily wrap-up
+            settingRow(
+                title: "Daily wrap-up",
+                subtitle: "Evening summary at \(dailyWrapUpTimeLabel)"
+            ) {
+                HStack(spacing: 8) {
+                    Button("Preview") {
+                        coordinator.previewDailyWrapUp()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                            .fill(Color.primary.opacity(0.07))
+                    )
+                    .contentShape(Rectangle())
+                    .help("Preview daily wrap-up bubble")
+
+                    Toggle("", isOn: Binding(
+                        get: { coordinator.preferences.dailyWrapUpEnabled },
+                        set: { coordinator.preferences.dailyWrapUpEnabled = $0 }
+                    ))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                }
+            }
+
+            Divider().opacity(0.4)
+
+            // 5. Auto-hide toggle
             settingRow(
                 title: "Auto-hide after saving",
                 subtitle: "Return focus to your app on submit"
@@ -357,6 +394,93 @@ struct SettingsInlineView: View {
                 }
             }
         }
+    }
+
+    private var customAvatarRow: some View {
+        let isCustomActive = coordinator.preferences.useCustomAvatar && coordinator.customAvatarStore.hasImage
+
+        return HStack(spacing: 8) {
+            Button {
+                if coordinator.customAvatarStore.hasImage {
+                    coordinator.selectCustomAvatar()
+                } else {
+                    coordinator.presentCustomAvatarPicker()
+                }
+            } label: {
+                HStack(spacing: 7) {
+                    if let image = coordinator.customAvatarStore.image {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 22, height: 22)
+                            .clipShape(Circle())
+                    } else {
+                        Image(systemName: "photo.circle")
+                            .font(.system(size: 17, weight: .medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 22, height: 22)
+                    }
+
+                    Text("Custom photo")
+                        .font(.system(size: 12, weight: isCustomActive ? .semibold : .medium))
+                        .foregroundStyle(isCustomActive ? theme.accent : .primary)
+                        .lineLimit(1)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            Spacer(minLength: 4)
+
+            Button("Upload…") {
+                coordinator.presentCustomAvatarPicker()
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 8.5)
+            .padding(.vertical, 4)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(Color.primary.opacity(0.08))
+            )
+            .contentShape(Rectangle())
+
+            if coordinator.customAvatarStore.hasImage {
+                Button("Remove") {
+                    coordinator.removeCustomAvatar()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7.5)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                )
+                .contentShape(Rectangle())
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6.5)
+        .background(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(isCustomActive ? theme.accent.opacity(0.14) : Color.primary.opacity(0.05))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    isCustomActive ? theme.accent.opacity(0.55) : .clear,
+                    lineWidth: 1.1
+                )
+        )
+    }
+
+    private var dailyWrapUpTimeLabel: String {
+        let hour = coordinator.preferences.dailyWrapUpHour
+        if hour == 12 { return "12 PM" }
+        return "\(hour - 12) PM"
     }
 
     private func settingRow<Control: View>(

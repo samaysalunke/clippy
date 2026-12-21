@@ -30,11 +30,12 @@ public final class CalendarWhisperManager {
         }
 
         if isAuthorized {
+            statusMessage = nil
             startPolling()
         } else {
-            Task { @MainActor [weak self] in
-                await self?.requestAccessAndStart()
-            }
+            isAuthorized = false
+            statusMessage = "Calendar permission reset after update — toggle off and on to reconnect."
+            stop()
         }
     }
 

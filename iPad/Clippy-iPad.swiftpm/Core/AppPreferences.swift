@@ -69,6 +69,10 @@ public final class AppPreferences {
         static let soundEffectsEnabled = "clippy.soundEffectsEnabled"
         static let calendarWhispersEnabled = "clippy.calendarWhispersEnabled"
         static let calendarLeadMinutes = "clippy.calendarLeadMinutes"
+        static let useCustomAvatar = "clippy.useCustomAvatar"
+        static let dailyWrapUpEnabled = "clippy.dailyWrapUpEnabled"
+        static let dailyWrapUpHour = "clippy.dailyWrapUpHour"
+        static let lastWrapUpDateKey = "clippy.lastWrapUpDateKey"
     }
 
     private let defaults: UserDefaults
@@ -141,6 +145,29 @@ public final class AppPreferences {
 
     public var calendarLeadMinutes: Int {
         didSet { defaults.set(calendarLeadMinutes, forKey: Keys.calendarLeadMinutes) }
+    }
+
+    public var useCustomAvatar: Bool {
+        didSet { defaults.set(useCustomAvatar, forKey: Keys.useCustomAvatar) }
+    }
+
+    public var dailyWrapUpEnabled: Bool {
+        didSet { defaults.set(dailyWrapUpEnabled, forKey: Keys.dailyWrapUpEnabled) }
+    }
+
+    public var dailyWrapUpHour: Int {
+        didSet {
+            let clamped = min(max(dailyWrapUpHour, 12), 23)
+            if clamped != dailyWrapUpHour {
+                dailyWrapUpHour = clamped
+                return
+            }
+            defaults.set(clamped, forKey: Keys.dailyWrapUpHour)
+        }
+    }
+
+    public var lastWrapUpDateKey: String {
+        didSet { defaults.set(lastWrapUpDateKey, forKey: Keys.lastWrapUpDateKey) }
     }
 
     public init(defaults: UserDefaults = .standard) {
@@ -225,5 +252,22 @@ public final class AppPreferences {
 
         let storedLead = defaults.integer(forKey: Keys.calendarLeadMinutes)
         self.calendarLeadMinutes = (1...15).contains(storedLead) ? storedLead : 3
+
+        if defaults.object(forKey: Keys.useCustomAvatar) != nil {
+            self.useCustomAvatar = defaults.bool(forKey: Keys.useCustomAvatar)
+        } else {
+            self.useCustomAvatar = false
+        }
+
+        if defaults.object(forKey: Keys.dailyWrapUpEnabled) != nil {
+            self.dailyWrapUpEnabled = defaults.bool(forKey: Keys.dailyWrapUpEnabled)
+        } else {
+            self.dailyWrapUpEnabled = true
+        }
+
+        let storedWrapUpHour = defaults.integer(forKey: Keys.dailyWrapUpHour)
+        self.dailyWrapUpHour = (12...23).contains(storedWrapUpHour) ? storedWrapUpHour : 18
+
+        self.lastWrapUpDateKey = defaults.string(forKey: Keys.lastWrapUpDateKey) ?? ""
     }
 }

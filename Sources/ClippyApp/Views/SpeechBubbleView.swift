@@ -6,6 +6,7 @@ public enum ClippyBubblePayload: Equatable, Sendable {
     case timerFinished(label: String, duration: TimeInterval)
     case reminderDue(ReminderItem)
     case meetingWhisper(UpcomingMeeting)
+    case dailyWrapUp(tasksCompleted: Int, focusSeconds: TimeInterval)
 }
 
 struct SpeechBubbleView: View {
@@ -87,6 +88,7 @@ struct SpeechBubbleView: View {
         case .timerFinished: "timer"
         case .reminderDue: "bell.badge.fill"
         case .meetingWhisper: "video.fill"
+        case .dailyWrapUp: "sparkles"
         }
 
         return ZStack {
@@ -107,6 +109,8 @@ struct SpeechBubbleView: View {
             return item.text
         case .meetingWhisper(let meeting):
             return meeting.title
+        case .dailyWrapUp:
+            return "Nice work today!"
         }
     }
 
@@ -118,6 +122,11 @@ struct SpeechBubbleView: View {
             return "Reminder · Just now"
         case .meetingWhisper(let meeting):
             return "Starts \(meeting.relativeStartLabel())"
+        case .dailyWrapUp(let tasksCompleted, let focusSeconds):
+            return DailyStatsStore.formatSummary(
+                tasksCompleted: tasksCompleted,
+                focusSeconds: focusSeconds
+            )
         }
     }
 
@@ -149,6 +158,11 @@ struct SpeechBubbleView: View {
                 }
             }
             bubbleSecondaryButton("Dismiss") {
+                coordinator.dismissBubble()
+            }
+
+        case .dailyWrapUp:
+            bubblePrimaryButton("Done") {
                 coordinator.dismissBubble()
             }
         }

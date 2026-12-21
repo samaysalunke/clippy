@@ -1,3 +1,4 @@
+import AppKit
 import ClippyCore
 import SwiftUI
 
@@ -98,8 +99,14 @@ struct CompanionCharacterView: View {
     var isLookingUp: Bool = false
     var isHappy: Bool = false
     var isFocused: Bool = false
+    var isSleepy: Bool = false
+    var customImage: NSImage? = nil
 
     @Environment(\.colorScheme) private var colorScheme
+
+    private var effectiveSleepy: Bool {
+        isSleepy && !isLookingUp && !isHappy && !isFocused
+    }
 
     private var themeGradient: LinearGradient {
         LinearGradient(
@@ -110,19 +117,28 @@ struct CompanionCharacterView: View {
     }
 
     var body: some View {
-        switch style {
-        case .paperclip:
-            paperclipCharacter
-        case .buddy:
-            buddyCharacter
-        case .robot:
-            robotCharacter
-        case .cat:
-            catCharacter
-        case .ghost:
-            ghostCharacter
-        case .minimal:
-            minimalCharacter
+        if let customImage {
+            Image(nsImage: customImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size * 0.96, height: size * 0.96)
+                .clipShape(Circle())
+                .frame(width: size, height: size)
+        } else {
+            switch style {
+            case .paperclip:
+                paperclipCharacter
+            case .buddy:
+                buddyCharacter
+            case .robot:
+                robotCharacter
+            case .cat:
+                catCharacter
+            case .ghost:
+                ghostCharacter
+            case .minimal:
+                minimalCharacter
+            }
         }
     }
 
@@ -247,47 +263,85 @@ struct CompanionCharacterView: View {
     }
 
     private var outlinedEye: some View {
-        let eyeW = size * (isFocused ? 0.145 : 0.13)
+        let isDrooped = effectiveSleepy && !isBlinking
+        let eyeW = size * (isFocused ? 0.145 : (isDrooped ? 0.14 : 0.13))
         let eyeH = isBlinking
             ? max(1.5, size * 0.03)
-            : (isHappy ? size * 0.085 : (isFocused ? size * 0.11 : size * 0.16))
+            : (isHappy ? size * 0.085 : (isFocused ? size * 0.11 : (isDrooped ? size * 0.082 : size * 0.16)))
+        let topRadius = isDrooped ? 1.0 : eyeW * 0.5
+        let outerTopRadius = isDrooped ? 1.4 : (eyeW + 2.4) * 0.5
         return ZStack {
-            Capsule()
-                .fill(colorScheme == .dark ? Color(white: 0.12) : .white)
-                .frame(width: eyeW + 2.4, height: max(eyeH + 2.4, 4))
-            Capsule()
-                .fill(isHappy ? theme.accent : (colorScheme == .dark ? .white : Color(white: 0.10)))
-                .frame(width: eyeW, height: eyeH)
+            UnevenRoundedRectangle(
+                topLeadingRadius: outerTopRadius,
+                bottomLeadingRadius: (eyeW + 2.4) * 0.5,
+                bottomTrailingRadius: (eyeW + 2.4) * 0.5,
+                topTrailingRadius: outerTopRadius,
+                style: .continuous
+            )
+            .fill(colorScheme == .dark ? Color(white: 0.12) : .white)
+            .frame(width: eyeW + 2.4, height: max(eyeH + 2.4, 4))
+
+            UnevenRoundedRectangle(
+                topLeadingRadius: topRadius,
+                bottomLeadingRadius: eyeW * 0.5,
+                bottomTrailingRadius: eyeW * 0.5,
+                topTrailingRadius: topRadius,
+                style: .continuous
+            )
+            .fill(isHappy ? theme.accent : (colorScheme == .dark ? .white : Color(white: 0.10)))
+            .frame(width: eyeW, height: eyeH)
         }
+        .offset(y: isDrooped ? size * 0.025 : 0)
         .animation(.easeOut(duration: 0.12), value: isBlinking)
         .animation(.easeOut(duration: 0.16), value: isHappy)
         .animation(.easeOut(duration: 0.18), value: isFocused)
+        .animation(.easeOut(duration: 0.22), value: effectiveSleepy)
     }
 
     private var whiteEye: some View {
-        let eyeW = size * (isFocused ? 0.14 : 0.12)
+        let isDrooped = effectiveSleepy && !isBlinking
+        let eyeW = size * (isFocused ? 0.14 : (isDrooped ? 0.135 : 0.12))
         let eyeH = isBlinking
             ? max(1.5, size * 0.03)
-            : (isHappy ? size * 0.075 : (isFocused ? size * 0.105 : size * 0.155))
-        return Capsule()
-            .fill(.white)
-            .frame(width: eyeW, height: eyeH)
-            .animation(.easeOut(duration: 0.12), value: isBlinking)
-            .animation(.easeOut(duration: 0.16), value: isHappy)
-            .animation(.easeOut(duration: 0.18), value: isFocused)
+            : (isHappy ? size * 0.075 : (isFocused ? size * 0.105 : (isDrooped ? size * 0.078 : size * 0.155)))
+        let topRadius = isDrooped ? 1.0 : eyeW * 0.5
+        return UnevenRoundedRectangle(
+            topLeadingRadius: topRadius,
+            bottomLeadingRadius: eyeW * 0.5,
+            bottomTrailingRadius: eyeW * 0.5,
+            topTrailingRadius: topRadius,
+            style: .continuous
+        )
+        .fill(Color.white.opacity(isDrooped ? 0.88 : 1.0))
+        .frame(width: eyeW, height: eyeH)
+        .offset(y: isDrooped ? size * 0.026 : 0)
+        .animation(.easeOut(duration: 0.12), value: isBlinking)
+        .animation(.easeOut(duration: 0.16), value: isHappy)
+        .animation(.easeOut(duration: 0.18), value: isFocused)
+        .animation(.easeOut(duration: 0.22), value: effectiveSleepy)
     }
 
     private var ledEye: some View {
-        let eyeW = size * (isFocused ? 0.145 : 0.125)
+        let isDrooped = effectiveSleepy && !isBlinking
+        let eyeW = size * (isFocused ? 0.145 : (isDrooped ? 0.14 : 0.125))
         let eyeH = isBlinking
             ? max(1.5, size * 0.03)
-            : (isHappy ? size * 0.07 : (isFocused ? size * 0.095 : size * 0.125))
-        return RoundedRectangle(cornerRadius: eyeW * 0.4, style: .continuous)
-            .fill(Color.white)
-            .frame(width: eyeW, height: eyeH)
-            .animation(.easeOut(duration: 0.12), value: isBlinking)
-            .animation(.easeOut(duration: 0.16), value: isHappy)
-            .animation(.easeOut(duration: 0.18), value: isFocused)
+            : (isHappy ? size * 0.07 : (isFocused ? size * 0.095 : (isDrooped ? size * 0.068 : size * 0.125)))
+        let topRadius = isDrooped ? 0.8 : eyeW * 0.4
+        return UnevenRoundedRectangle(
+            topLeadingRadius: topRadius,
+            bottomLeadingRadius: eyeW * 0.4,
+            bottomTrailingRadius: eyeW * 0.4,
+            topTrailingRadius: topRadius,
+            style: .continuous
+        )
+        .fill(Color.white.opacity(isDrooped ? 0.80 : 1.0))
+        .frame(width: eyeW, height: eyeH)
+        .offset(y: isDrooped ? size * 0.022 : 0)
+        .animation(.easeOut(duration: 0.12), value: isBlinking)
+        .animation(.easeOut(duration: 0.16), value: isHappy)
+        .animation(.easeOut(duration: 0.18), value: isFocused)
+        .animation(.easeOut(duration: 0.22), value: effectiveSleepy)
     }
 }
 
@@ -298,12 +352,70 @@ struct CompanionBadgeView: View {
     @ViewState private var isHovered = false
     @ViewState private var isBlinking = false
     @ViewState private var bounceActive = false
+    @ViewState private var isLateNight = CompanionBadgeView.isLateNightHour()
+    @ViewState private var sleepyDrift = false
+    @ViewState private var sparkleBurstToken = 0
+    @ViewState private var sparkleProgress: CGFloat = 0
+    @ViewState private var sparkleVisible = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var theme: ClippyTheme { coordinator.preferences.theme }
 
+    private var isCurrentlySleepy: Bool {
+        isLateNight
+            && !isHovered
+            && !coordinator.isOverlayVisible
+            && !coordinator.focusTimer.isRunning
+            && coordinator.reaction == .none
+    }
+
+    private var showSleepyHint: Bool {
+        isCurrentlySleepy
+            && reactionLabel == nil
+            && !coordinator.focusTimer.isActive
+    }
+
+    private static func isLateNightHour(_ date: Date = Date(), calendar: Calendar = .current) -> Bool {
+        let hour = calendar.component(.hour, from: date)
+        return hour >= 22 || hour < 6
+    }
+
     var body: some View {
         ZStack {
+            // Subtle 0.65s radial sparkle burst around the 62x62 badge when all tasks are done
+            ZStack {
+                ForEach(0..<8, id: \.self) { index in
+                    let angle = Double(index) * (.pi / 4.0) + (.pi / 8.0)
+                    let radius: CGFloat = 29 + 14 * sparkleProgress
+                    let dotSize: CGFloat = index.isMultiple(of: 2) ? 4.8 : 3.6
+                    let dotColor: Color = index.isMultiple(of: 2)
+                        ? theme.accent
+                        : Color(red: 0.96, green: 0.76, blue: 0.22)
+
+                    Circle()
+                        .fill(dotColor)
+                        .frame(width: dotSize, height: dotSize)
+                        .scaleEffect(1.0 - 0.35 * sparkleProgress)
+                        .offset(
+                            x: CGFloat(cos(angle)) * radius,
+                            y: CGFloat(sin(angle)) * radius
+                        )
+                }
+            }
+            .opacity(sparkleVisible ? max(0, 1.0 - Double(sparkleProgress)) : 0)
+            .allowsHitTesting(false)
+
+            // Tiny soft "z" hint subtly floating above badge when sleepy & idle
+            if showSleepyHint {
+                Text("z")
+                    .font(.system(size: 11, weight: .semibold, design: .rounded))
+                    .foregroundStyle(theme.accent.opacity(colorScheme == .dark ? 0.85 : 0.75))
+                    .offset(x: 20, y: sleepyDrift ? -39 : -35)
+                    .opacity(sleepyDrift ? 0.82 : 0.38)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
+            }
+
             // Brief subtle reaction pill above badge when tasks are added or completed
             if let reactionText = reactionLabel {
                 Text(reactionText)
@@ -361,11 +473,13 @@ struct CompanionBadgeView: View {
                     CompanionCharacterView(
                         style: coordinator.preferences.companionStyle,
                         theme: theme,
-                        size: 38,
+                        size: coordinator.activeCustomAvatarImage != nil ? 54 : 38,
                         isBlinking: isBlinking,
                         isLookingUp: isHovered || coordinator.isOverlayVisible,
                         isHappy: coordinator.reaction != .none,
-                        isFocused: coordinator.focusTimer.isRunning
+                        isFocused: coordinator.focusTimer.isRunning,
+                        isSleepy: isCurrentlySleepy,
+                        customImage: coordinator.activeCustomAvatarImage
                     )
                     .offset(y: bounceActive ? -4 : 0)
                 }
@@ -435,17 +549,59 @@ struct CompanionBadgeView: View {
                     bounceActive = false
                 }
             }
+
+            if coordinator.reaction == .allDone {
+                sparkleBurstToken += 1
+                let burstID = sparkleBurstToken
+                var resetTx = Transaction()
+                resetTx.disablesAnimations = true
+                withTransaction(resetTx) {
+                    sparkleProgress = 0
+                    sparkleVisible = true
+                }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(16))
+                    guard sparkleBurstToken == burstID else { return }
+                    withAnimation(.easeOut(duration: 0.65)) {
+                        sparkleProgress = 1
+                    }
+                    try? await Task.sleep(for: .milliseconds(670))
+                    guard sparkleBurstToken == burstID else { return }
+                    sparkleVisible = false
+                    sparkleProgress = 0
+                }
+            }
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(4.4))
                 guard !Task.isCancelled else { break }
+                guard !isCurrentlySleepy else { continue }
                 isBlinking = true
                 try? await Task.sleep(for: .milliseconds(130))
                 isBlinking = false
             }
         }
+        .task {
+            while !Task.isCancelled {
+                isLateNight = Self.isLateNightHour()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        .task(id: showSleepyHint) {
+            guard showSleepyHint else {
+                sleepyDrift = false
+                return
+            }
+            while !Task.isCancelled {
+                withAnimation(.easeInOut(duration: 1.6)) {
+                    sleepyDrift.toggle()
+                }
+                try? await Task.sleep(for: .milliseconds(1600))
+            }
+        }
         .animation(.easeOut(duration: 0.18), value: coordinator.reaction)
+        .animation(.easeOut(duration: 0.22), value: showSleepyHint)
         .accessibilityLabel("Clippy floating companion, \(coordinator.store.openCount) open tasks")
     }
 

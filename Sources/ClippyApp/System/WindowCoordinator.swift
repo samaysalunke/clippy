@@ -3,6 +3,7 @@ import ClippyCore
 import Foundation
 import Observation
 import SwiftUI
+import UniformTypeIdentifiers
 
 public enum OverlayMode: Equatable, Sendable {
     case main
@@ -26,6 +27,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     public let store: TodoStore
     public let reminderStore: ReminderStore
+    public let dailyStats: DailyStatsStore
+    public let customAvatarStore: CustomAvatarStore
     public let preferences: AppPreferences
     public let launchAtLogin: LaunchAtLoginManager
     public let hotKeyManager: HotKeyManager
@@ -41,10 +44,15 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public private(set) var focusRequestToken: Int = 0
     public var isRecordingShortcut: Bool = false
     public var isEditingTask: Bool = false
+    public var isPresentingFilePicker: Bool = false
     public var hotKeyErrorMessage: String?
     public private(set) var reaction: CompanionReaction = .none
     public private(set) var reactionToken: Int = 0
     public private(set) var activeBubble: ClippyBubblePayload?
+
+    public var activeCustomAvatarImage: NSImage? {
+        preferences.useCustomAvatar ? customAvatarStore.image : nil
+    }
 
     public var onStatusBarNeedsRefresh: (@MainActor () -> Void)?
 
@@ -59,6 +67,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     private var lastDismissTimestamp: CFAbsoluteTime = 0
     private var reactionClearTask: Task<Void, Never>?
     private var reminderPollTask: Task<Void, Never>?
+    private var dailyWrapUpTask: Task<Void, Never>?
     private var screenObserver: NSObjectProtocol?
     private var distributedSummonObserver: NSObjectProtocol?
 
@@ -68,6 +77,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public init(
         store: TodoStore,
         reminderStore: ReminderStore,
+        dailyStats: DailyStatsStore,
+        customAvatarStore: CustomAvatarStore,
         preferences: AppPreferences,
         launchAtLogin: LaunchAtLoginManager,
         hotKeyManager: HotKeyManager,
@@ -78,6 +89,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     ) {
         self.store = store
         self.reminderStore = reminderStore
+        self.dailyStats = dailyStats
+        self.customAvatarStore = customAvatarStore
         self.preferences = preferences
         self.launchAtLogin = launchAtLogin
         self.hotKeyManager = hotKeyManager
@@ -112,6 +125,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
         reactionClearTask?.cancel()
         reminderPollTask?.cancel()
+        dailyWrapUpTask?.cancel()
         focusTimer.stop()
         calendarWhispers.stop()
         updateManager.stopBackgroundChecks()
@@ -387,11 +401,13 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     }
 
     public func toggleTodo(_ id: UUID) {
-        let wasCompleted = store.items.first(where: { $0.id == id })?.isCompleted ?? false
+        guard let existing = store.items.first(where: { $0.id == id }) else { return }
+        let wasCompleted = existing.isCompleted
         store.toggle(id)
         onStatusBarNeedsRefresh?()
 
         if !wasCompleted {
+            dailyStats.recordTaskCompleted()
             if store.openCount == 0 && store.hasItems {
                 triggerReaction(.allDone)
             } else {
@@ -438,7 +454,61 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     public func setCompanionStyle(_ style: CompanionStyle) {
         preferences.companionStyle = style
+        preferences.useCustomAvatar = false
         onStatusBarNeedsRefresh?()
+    }
+
+    public func selectCustomAvatar() {
+        guard customAvatarStore.hasImage else { return }
+        preferences.useCustomAvatar = true
+        onStatusBarNeedsRefresh?()
+    }
+
+    public func presentCustomAvatarPicker() {
+        guard !isPresentingFilePicker else { return }
+        isPresentingFilePicker = true
+
+        let panel = NSOpenPanel()
+        panel.title = "Choose Custom Avatar"
+        panel.prompt = "Choose"
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        panel.allowedContentTypes = [.png, .jpeg, .heic, .webP, .gif]
+
+        NSApp.activate()
+        let response = panel.runModal()
+        if response == .OK, let url = panel.url {
+            if customAvatarStore.saveImage(from: url) {
+                preferences.useCustomAvatar = true
+                onStatusBarNeedsRefresh?()
+                scheduleOverlaySizeSync()
+            }
+        }
+
+        if isOverlayVisible, let overlayPanel {
+            NSApp.activate()
+            overlayPanel.makeKeyAndOrderFront(nil)
+        }
+        isPresentingFilePicker = false
+    }
+
+    public func removeCustomAvatar() {
+        customAvatarStore.removeImage()
+        preferences.useCustomAvatar = false
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func previewDailyWrapUp() {
+        dailyStats.resetIfNeeded()
+        let tasks = dailyStats.hasActivityToday ? dailyStats.stats.tasksCompleted : 4
+        let focus = dailyStats.hasActivityToday ? dailyStats.stats.focusSeconds : 50 * 60
+        if isOverlayVisible {
+            dismissOverlay(restoreFocus: false)
+        }
+        notifications.playChime(.dailyWrapUp)
+        showBubble(.dailyWrapUp(tasksCompleted: tasks, focusSeconds: focus))
     }
 
     public func setTheme(_ theme: ClippyTheme) {
@@ -490,7 +560,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     public func windowDidResignKey(_ notification: Notification) {
         guard isOverlayVisible else { return }
-        guard !preferences.isOverlayPinned, !isRecordingShortcut else { return }
+        guard !preferences.isOverlayPinned, !isRecordingShortcut, !isPresentingFilePicker else { return }
 
         // Avoid closing right before CompanionPanel's click handler runs, which would cause a close-then-reopen bounce.
         if preferences.isCompanionVisible,
@@ -569,6 +639,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
         focusTimer.onCompleted = { [weak self] label, duration in
             guard let self else { return }
+            self.dailyStats.recordFocusSession(duration: duration)
             self.triggerReaction(.timerDone)
             self.notifications.playChime(.timerComplete)
             self.showBubble(.timerFinished(label: label, duration: duration))
@@ -615,6 +686,40 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
                     self.scheduleOverlaySizeSync()
                 }
             }
+        }
+
+        dailyWrapUpTask?.cancel()
+        dailyWrapUpTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard !Task.isCancelled, let self else { break }
+                self.checkDailyWrapUp()
+            }
+        }
+    }
+
+    private func checkDailyWrapUp(now: Date = Date()) {
+        dailyStats.resetIfNeeded(now: now)
+        guard preferences.dailyWrapUpEnabled else { return }
+        let hour = Calendar.current.component(.hour, from: now)
+        guard hour >= preferences.dailyWrapUpHour else { return }
+        guard dailyStats.hasActivityToday else { return }
+        guard preferences.lastWrapUpDateKey != dailyStats.todayKey else { return }
+        guard !isOverlayVisible, activeBubble == nil else { return }
+
+        preferences.lastWrapUpDateKey = dailyStats.todayKey
+        notifications.playChime(.dailyWrapUp)
+        showBubble(
+            .dailyWrapUp(
+                tasksCompleted: dailyStats.stats.tasksCompleted,
+                focusSeconds: dailyStats.stats.focusSeconds
+            )
+        )
+        if !preferences.isCompanionVisible {
+            notifications.postSystemNotification(
+                title: "Nice work today!",
+                body: dailyStats.summaryText()
+            )
         }
     }
 
@@ -834,8 +939,19 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             )
             item.target = self
             item.representedObject = style.rawValue
-            item.state = preferences.companionStyle == style ? .on : .off
+            item.state = (!preferences.useCustomAvatar && preferences.companionStyle == style) ? .on : .off
             avatarSubmenu.addItem(item)
+        }
+        if customAvatarStore.hasImage {
+            avatarSubmenu.addItem(.separator())
+            let customItem = NSMenuItem(
+                title: "Custom Photo",
+                action: #selector(contextSelectCustomAvatar),
+                keyEquivalent: ""
+            )
+            customItem.target = self
+            customItem.state = preferences.useCustomAvatar ? .on : .off
+            avatarSubmenu.addItem(customItem)
         }
         avatarMenuItem.submenu = avatarSubmenu
         menu.addItem(avatarMenuItem)
@@ -911,6 +1027,10 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             return
         }
         setCompanionStyle(style)
+    }
+
+    @objc private func contextSelectCustomAvatar() {
+        selectCustomAvatar()
     }
 
     @objc private func contextSelectTheme(_ sender: NSMenuItem) {

@@ -17,6 +17,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let store = TodoStore()
         let reminderStore = ReminderStore()
+        let dailyStats = DailyStatsStore()
+        let customAvatarStore = CustomAvatarStore()
         let preferences = AppPreferences()
         let launchAtLogin = LaunchAtLoginManager()
         let hotKeyManager = HotKeyManager()
@@ -28,6 +30,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let coordinator = WindowCoordinator(
             store: store,
             reminderStore: reminderStore,
+            dailyStats: dailyStats,
+            customAvatarStore: customAvatarStore,
             preferences: preferences,
             launchAtLogin: launchAtLogin,
             hotKeyManager: hotKeyManager,

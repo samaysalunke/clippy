@@ -7,6 +7,7 @@ public enum ClippyChime {
     case timerComplete
     case reminderDue
     case meetingWhisper
+    case dailyWrapUp
 }
 
 @MainActor
@@ -30,6 +31,8 @@ public final class NotificationManager {
         case .reminderDue:
             name = NSSound.Name("Pop")
         case .meetingWhisper:
+            name = NSSound.Name("Tink")
+        case .dailyWrapUp:
             name = NSSound.Name("Tink")
         }
         NSSound(named: name)?.play()

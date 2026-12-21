@@ -108,7 +108,8 @@ struct OverlayRootView: View {
                         theme: coordinator.preferences.theme,
                         size: 26,
                         isLookingUp: false,
-                        isHappy: coordinator.reaction != .none
+                        isHappy: coordinator.reaction != .none,
+                        customImage: coordinator.activeCustomAvatarImage
                     )
                     .frame(width: 28, height: 28)
                     .contentShape(Rectangle())

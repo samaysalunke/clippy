@@ -109,8 +109,19 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             )
             item.target = self
             item.representedObject = style.rawValue
-            item.state = coordinator.preferences.companionStyle == style ? .on : .off
+            item.state = (!coordinator.preferences.useCustomAvatar && coordinator.preferences.companionStyle == style) ? .on : .off
             styleMenu.addItem(item)
+        }
+        if coordinator.customAvatarStore.hasImage {
+            styleMenu.addItem(.separator())
+            let customItem = NSMenuItem(
+                title: "Custom Photo",
+                action: #selector(handleSelectCustomAvatar),
+                keyEquivalent: ""
+            )
+            customItem.target = self
+            customItem.state = coordinator.preferences.useCustomAvatar ? .on : .off
+            styleMenu.addItem(customItem)
         }
         styleItem.submenu = styleMenu
         menu.addItem(styleItem)
@@ -203,6 +214,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             return
         }
         coordinator.setCompanionStyle(style)
+    }
+
+    @objc private func handleSelectCustomAvatar() {
+        coordinator.selectCustomAvatar()
     }
 
     @objc private func handleSelectTheme(_ sender: NSMenuItem) {
