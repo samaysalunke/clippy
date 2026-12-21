@@ -57,6 +57,11 @@ struct OverlayRootView: View {
                 case .main:
                     VStack(spacing: 0) {
                         QuickAddView(coordinator: coordinator)
+                        if coordinator.activeQueryAnswer != nil {
+                            Divider()
+                                .opacity(0.45)
+                            QueryAnswerCardView(coordinator: coordinator)
+                        }
                         if hasFocusOrReminders {
                             Divider()
                                 .opacity(0.45)

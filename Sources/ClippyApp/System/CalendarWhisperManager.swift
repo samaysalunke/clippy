@@ -73,6 +73,27 @@ public final class CalendarWhisperManager {
         calendarCount = 0
     }
 
+    public func fetchUpcomingMeetings(daysAhead: Int = 14) -> [UpcomingMeeting] {
+        refreshAuthorizationState()
+        guard isAuthorized else { return [] }
+
+        if calendarCount == 0 {
+            eventStore = EKEventStore()
+        }
+        eventStore.refreshSourcesIfNecessary()
+        let calendars = eventStore.calendars(for: .event)
+        calendarCount = calendars.count
+
+        let now = Date()
+        let windowStart = now.addingTimeInterval(-600)
+        let windowEnd = now.addingTimeInterval(TimeInterval(max(1, daysAhead) * 24 * 60 * 60))
+        return loadMeetings(from: windowStart, to: windowEnd, now: now, calendars: calendars)
+    }
+
+    public var hasCalendarAccess: Bool {
+        EKEventStore.authorizationStatus(for: .event) == .fullAccess
+    }
+
     public func refreshNow() {
         refreshAuthorizationState()
         guard preferences.calendarWhispersEnabled, isAuthorized else {
@@ -87,50 +108,13 @@ public final class CalendarWhisperManager {
 
         let now = Date()
         let windowEnd = now.addingTimeInterval(24 * 60 * 60) // Look ahead 24 hours for diagnostics
-        let predicate = eventStore.predicateForEvents(
-            withStart: now.addingTimeInterval(-300),
-            end: windowEnd,
-            calendars: calendars.isEmpty ? nil : calendars
+        let mapped = loadMeetings(
+            from: now.addingTimeInterval(-300),
+            to: windowEnd,
+            now: now,
+            calendars: calendars,
+            minimumStartDate: now.addingTimeInterval(-300)
         )
-
-        let upcomingEvents = eventStore.events(matching: predicate)
-            .filter { event in
-                guard !event.isAllDay else { return false }
-                guard event.status != .canceled else { return false }
-                if let attendees = event.attendees,
-                   attendees.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) {
-                    return false
-                }
-                return event.endDate > now && event.startDate >= now.addingTimeInterval(-300)
-            }
-            .sorted { lhs, rhs in
-                if lhs.startDate != rhs.startDate {
-                    return lhs.startDate < rhs.startDate
-                }
-                // Prefer events that have a video link when two overlap at the same time
-                let lHasLink = MeetingLinkExtractor.extractJoinURL(eventURL: lhs.url, location: lhs.location, notes: lhs.notes) != nil
-                let rHasLink = MeetingLinkExtractor.extractJoinURL(eventURL: rhs.url, location: rhs.location, notes: rhs.notes) != nil
-                return lHasLink && !rHasLink
-            }
-
-        let mapped: [UpcomingMeeting] = upcomingEvents.map { event in
-            let joinURL = MeetingLinkExtractor.extractJoinURL(
-                eventURL: event.url,
-                location: event.location,
-                notes: event.notes
-            )
-            let eventKey = "\(event.eventIdentifier ?? event.title ?? "evt")-\(Int(event.startDate.timeIntervalSince1970))"
-            return UpcomingMeeting(
-                id: eventKey,
-                title: event.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-                    ? event.title!
-                    : "Upcoming Meeting",
-                startDate: event.startDate,
-                endDate: event.endDate,
-                joinURL: joinURL,
-                calendarTitle: event.calendar?.title
-            )
-        }
 
         nextMeeting24h = mapped.first
 
@@ -150,6 +134,63 @@ public final class CalendarWhisperManager {
             at: now
         ) {
             onMeetingWhisper?(trigger)
+        }
+    }
+
+    private func loadMeetings(
+        from windowStart: Date,
+        to windowEnd: Date,
+        now: Date,
+        calendars: [EKCalendar],
+        minimumStartDate: Date? = nil
+    ) -> [UpcomingMeeting] {
+        let predicate = eventStore.predicateForEvents(
+            withStart: windowStart,
+            end: windowEnd,
+            calendars: calendars.isEmpty ? nil : calendars
+        )
+
+        let upcomingEvents = eventStore.events(matching: predicate)
+            .filter { event in
+                guard !event.isAllDay else { return false }
+                guard event.status != .canceled else { return false }
+                if let attendees = event.attendees,
+                   attendees.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) {
+                    return false
+                }
+                guard event.endDate > now else { return false }
+                if let minimumStartDate, event.startDate < minimumStartDate {
+                    return false
+                }
+                return true
+            }
+            .sorted { lhs, rhs in
+                if lhs.startDate != rhs.startDate {
+                    return lhs.startDate < rhs.startDate
+                }
+                // Prefer events that have a video link when two overlap at the same time
+                let lHasLink = MeetingLinkExtractor.extractJoinURL(eventURL: lhs.url, location: lhs.location, notes: lhs.notes) != nil
+                let rHasLink = MeetingLinkExtractor.extractJoinURL(eventURL: rhs.url, location: rhs.location, notes: rhs.notes) != nil
+                return lHasLink && !rHasLink
+            }
+
+        return upcomingEvents.map { event in
+            let joinURL = MeetingLinkExtractor.extractJoinURL(
+                eventURL: event.url,
+                location: event.location,
+                notes: event.notes
+            )
+            let eventKey = "\(event.eventIdentifier ?? event.title ?? "evt")-\(Int(event.startDate.timeIntervalSince1970))"
+            return UpcomingMeeting(
+                id: eventKey,
+                title: event.title?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+                    ? event.title!
+                    : "Upcoming Meeting",
+                startDate: event.startDate,
+                endDate: event.endDate,
+                joinURL: joinURL,
+                calendarTitle: event.calendar?.title
+            )
         }
     }
 
@@ -180,18 +221,25 @@ public final class CalendarWhisperManager {
         }
     }
 
-    public func promptOrOpenSystemSettings() {
+    public func promptOrOpenSystemSettings(onGranted: (@MainActor () -> Void)? = nil) {
         let status = EKEventStore.authorizationStatus(for: .event)
         switch status {
         case .notDetermined:
             Task { @MainActor [weak self] in
-                await self?.requestAccessAndStart()
+                guard let self else { return }
+                await self.requestAccessAndStart()
+                if self.isAuthorized {
+                    onGranted?()
+                }
             }
         case .fullAccess:
             eventStore = EKEventStore()
             isAuthorized = true
             statusMessage = nil
-            startPolling()
+            if preferences.calendarWhispersEnabled {
+                startPolling()
+            }
+            onGranted?()
         default:
             if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
                 NSWorkspace.shared.open(url)

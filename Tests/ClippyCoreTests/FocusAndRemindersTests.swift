@@ -236,4 +236,170 @@ struct FocusAndRemindersTests {
         let reloaded = AppPreferences(defaults: defaults)
         #expect(reloaded.calendarReminderStages == [.startingNow])
     }
+
+    @Test("SmartInputParser only triggers query intent when line starts with ?")
+    func queryPrefixOnly() {
+        let now = makeDate(hour: 10, minute: 0)
+
+        // Plain questions WITHOUT leading '?' must remain regular to-do tasks
+        #expect(SmartInputParser.parse("when is the next meeting?", now: now, calendar: fixedCalendar)
+                == .tasks(["when is the next meeting?"]))
+        #expect(SmartInputParser.parse("next meeting", now: now, calendar: fixedCalendar)
+                == .tasks(["next meeting"]))
+        #expect(SmartInputParser.parse("am i free at 3pm", now: now, calendar: fixedCalendar)
+                == .tasks(["am i free at 3pm"]))
+
+        // Multi-line pastes stay tasks even if line 1 starts with '?'
+        #expect(SmartInputParser.parse("? next meeting\nBuy coffee", now: now, calendar: fixedCalendar)
+                == .tasks(["? next meeting", "Buy coffee"]))
+
+        // Single-line starting with '?' triggers query
+        #expect(SmartInputParser.parse("? when is the next meeting?", now: now, calendar: fixedCalendar)
+                == .query("when is the next meeting?"))
+        #expect(SmartInputParser.parse("?next meeting", now: now, calendar: fixedCalendar)
+                == .query("next meeting"))
+        #expect(SmartInputParser.parse("?", now: now, calendar: fixedCalendar)
+                == .query(""))
+    }
+
+    @Test("ClippyQueryEngine answers next meeting, today, tomorrow, availability, search, and tasks")
+    func answersCalendarAndTaskQueries() {
+        let now = makeDate(hour: 10, minute: 0) // 10:00 AM UTC, Dec 21
+        let meetURL = URL(string: "https://meet.google.com/abc-defg-hij")!
+        let m1 = UpcomingMeeting(
+            id: "m1",
+            title: "Design Sync",
+            startDate: makeDate(hour: 10, minute: 45),
+            endDate: makeDate(hour: 11, minute: 15),
+            joinURL: meetURL
+        )
+        let m2 = UpcomingMeeting(
+            id: "m2",
+            title: "1:1 with Alex",
+            startDate: makeDate(hour: 15, minute: 0),
+            endDate: makeDate(hour: 15, minute: 30),
+            joinURL: nil
+        )
+        let mTomorrow = UpcomingMeeting(
+            id: "m3",
+            title: "Sprint Planning",
+            startDate: makeDate(hour: 9, minute: 30, day: 22),
+            endDate: makeDate(hour: 10, minute: 30, day: 22),
+            joinURL: URL(string: "https://zoom.us/j/123456")
+        )
+        let allMeetings = [m1, m2, mTomorrow]
+
+        // 1. Next meeting
+        let nextAns = ClippyQueryEngine.answer(
+            question: "when is the next meeting?",
+            calendarAuthorized: true,
+            meetings: allMeetings,
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(nextAns.title == "Design Sync")
+        #expect(nextAns.primaryMeeting == m1)
+        #expect(nextAns.detail?.contains("In 45m") == true)
+        #expect(nextAns.footnote?.contains("1:1 with Alex") == true)
+
+        // 2. Today's schedule
+        let todayAns = ClippyQueryEngine.answer(
+            question: "meetings today",
+            calendarAuthorized: true,
+            meetings: allMeetings,
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(todayAns.title == "2 meetings left today")
+        #expect(todayAns.meetingRows.map(\.title) == ["Design Sync", "1:1 with Alex"])
+
+        // 3. Tomorrow's schedule
+        let tmrwAns = ClippyQueryEngine.answer(
+            question: "tomorrow",
+            calendarAuthorized: true,
+            meetings: allMeetings,
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(tmrwAns.title == "1 meeting tomorrow")
+        #expect(tmrwAns.meetingRows.map(\.title) == ["Sprint Planning"])
+
+        // 4. Availability (busy at 3:15 PM, free at 2:00 PM)
+        let busyAns = ClippyQueryEngine.answer(
+            question: "am i free at 3:15pm?",
+            calendarAuthorized: true,
+            meetings: allMeetings,
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(busyAns.title.hasPrefix("Busy"))
+        #expect(busyAns.primaryMeeting == m2)
+
+        let freeAns = ClippyQueryEngine.answer(
+            question: "am i free at 2pm?",
+            calendarAuthorized: true,
+            meetings: allMeetings,
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(freeAns.title.hasPrefix("You're free"))
+        #expect(freeAns.detail?.contains("1:1 with Alex") == true)
+
+        // 5. Search by event name
+        let searchAns = ClippyQueryEngine.answer(
+            question: "when is sprint planning?",
+            calendarAuthorized: true,
+            meetings: allMeetings,
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(searchAns.title == "Sprint Planning")
+        #expect(searchAns.primaryMeeting == mTomorrow)
+
+        // 6. Unauthorized calendar returns permission prompt flag
+        let noPerm = ClippyQueryEngine.answer(
+            question: "next meeting",
+            calendarAuthorized: false,
+            meetings: [],
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(noPerm.needsCalendarPermission == true)
+
+        // 7. Tasks summary works even without Calendar permission
+        let taskAns = ClippyQueryEngine.answer(
+            question: "my tasks",
+            calendarAuthorized: false,
+            meetings: [],
+            openTasksCount: 2,
+            completedTodayCount: 3,
+            focusSecondsToday: 1500,
+            now: now,
+            calendar: fixedCalendar
+        )
+        #expect(taskAns.needsCalendarPermission == false)
+        #expect(taskAns.title == "2 open tasks")
+        #expect(taskAns.detail?.contains("3 tasks") == true)
+    }
 }

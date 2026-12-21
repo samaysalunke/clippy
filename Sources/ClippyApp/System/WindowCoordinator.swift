@@ -49,6 +49,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public private(set) var reaction: CompanionReaction = .none
     public private(set) var reactionToken: Int = 0
     public private(set) var activeBubble: ClippyBubblePayload?
+    public private(set) var activeQueryAnswer: ClippyQueryAnswer?
 
     public var activeCustomAvatarImage: NSImage? {
         preferences.useCustomAvatar ? customAvatarStore.image : nil
@@ -211,6 +212,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
         isEditingTask = false
         isOverlayVisible = false
+        activeQueryAnswer = nil
         lastDismissTimestamp = CFAbsoluteTimeGetCurrent()
 
         overlayPanel.orderOut(nil)
@@ -226,6 +228,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             endShortcutRecording()
         }
         isEditingTask = false
+        if mode == .settings {
+            activeQueryAnswer = nil
+        }
         overlayMode = mode
         if mode == .main {
             requestInputFocus()
@@ -302,6 +307,11 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
                     requestInputFocus()
                     scheduleOverlaySizeSync()
                 }
+                return
+
+            case .query(let question):
+                guard !question.isEmpty else { return }
+                runQuery(question)
                 return
 
             case .tasks:
@@ -411,6 +421,41 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public func muteMeetingReminders(_ meetingID: String) {
         calendarWhispers.muteEvent(meetingID)
         dismissBubble()
+    }
+
+    public func runQuery(_ question: String) {
+        let now = Date()
+        dailyStats.resetIfNeeded(now: now)
+        let needsCalendar = ClippyQueryEngine.requiresCalendar(for: question, now: now)
+        let authorized = calendarWhispers.hasCalendarAccess
+        let meetings = (needsCalendar && authorized)
+            ? calendarWhispers.fetchUpcomingMeetings(daysAhead: 14)
+            : []
+
+        activeQueryAnswer = ClippyQueryEngine.answer(
+            question: question,
+            calendarAuthorized: authorized,
+            meetings: meetings,
+            openTasksCount: store.openCount,
+            completedTodayCount: dailyStats.stats.tasksCompleted,
+            focusSecondsToday: dailyStats.stats.focusSeconds,
+            now: now
+        )
+        draftText = ""
+        requestInputFocus()
+        scheduleOverlaySizeSync()
+    }
+
+    public func dismissQueryAnswer() {
+        activeQueryAnswer = nil
+        scheduleOverlaySizeSync()
+    }
+
+    public func enableCalendarAndRetryQuery() {
+        let pendingQuestion = activeQueryAnswer?.queryText ?? "next meeting"
+        calendarWhispers.promptOrOpenSystemSettings { [weak self] in
+            self?.runQuery(pendingQuestion)
+        }
     }
 
     public func clearDraft() {

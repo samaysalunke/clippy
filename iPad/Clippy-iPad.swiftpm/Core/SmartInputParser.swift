@@ -4,6 +4,7 @@ public enum ParsedIntent: Equatable, Sendable {
     case tasks([String])
     case timer(durationSeconds: TimeInterval, label: String)
     case reminder(fireDate: Date, text: String)
+    case query(String)
 }
 
 public enum SmartInputParser {
@@ -30,6 +31,11 @@ public enum SmartInputParser {
         }
 
         let line = nonEmptyLines[0]
+
+        if line.hasPrefix("?") {
+            let question = String(line.dropFirst()).trimmingCharacters(in: .whitespacesAndNewlines)
+            return .query(question)
+        }
 
         if let timer = parseTimer(line) {
             return .timer(durationSeconds: timer.duration, label: timer.label)

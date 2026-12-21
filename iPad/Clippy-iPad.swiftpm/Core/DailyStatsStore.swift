@@ -94,7 +94,7 @@ public final class DailyStatsStore {
         )
     }
 
-    public static func formatSummary(tasksCompleted: Int, focusSeconds: TimeInterval) -> String {
+    public nonisolated static func formatSummary(tasksCompleted: Int, focusSeconds: TimeInterval) -> String {
         var parts: [String] = []
 
         if tasksCompleted > 0 {

@@ -17,6 +17,7 @@ struct QuickAddView: View {
         switch detectedIntent {
         case .tasks(let items): return !items.isEmpty
         case .timer, .reminder: return true
+        case .query(let question): return !question.isEmpty
         }
     }
 
@@ -26,6 +27,8 @@ struct QuickAddView: View {
             return "Start \(FocusTimerSnapshot.formatDurationShort(duration))"
         case .reminder:
             return "Remind"
+        case .query:
+            return "Ask"
         case .tasks(let items):
             return items.count > 1 ? "Add \(items.count)" : "Add"
         }
@@ -53,7 +56,7 @@ struct QuickAddView: View {
                     )
 
                 if coordinator.draftText.isEmpty {
-                    Text("Task, \"25m focus\", or \"in 15m call Alex\"…")
+                    Text("Task, \"25m focus\", or \"? next meeting\"…")
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary.opacity(0.78))
                         .padding(.leading, 12)
@@ -210,6 +213,58 @@ struct QuickAddView: View {
                     .fill(accentColor.opacity(0.10))
             )
 
+        case .query(let question):
+            if question.isEmpty {
+                HStack(spacing: 5) {
+                    Image(systemName: "questionmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                    ForEach(ClippyQueryEngine.quickSuggestions, id: \.self) { suggestion in
+                        Button(suggestion) {
+                            coordinator.runQuery(suggestion)
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2.5)
+                        .background(Capsule().fill(accentColor.opacity(0.14)))
+                        .contentShape(Capsule())
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(accentColor.opacity(0.08))
+                )
+            } else {
+                HStack(spacing: 6) {
+                    Image(systemName: "questionmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                    Text("Ask · \(ClippyQueryEngine.previewLabel(for: question))")
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Button("Save as task") {
+                        coordinator.submitDraft(forceAsTask: true)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .contentShape(Rectangle())
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(accentColor.opacity(0.10))
+                )
+            }
+
         case .tasks:
             EmptyView()
         }
@@ -219,6 +274,7 @@ struct QuickAddView: View {
         switch detectedIntent {
         case .timer: return "Start timer"
         case .reminder: return "Set reminder"
+        case .query: return "Ask Clippy"
         case .tasks:
             return (coordinator.preferences.autoHideOnSubmit && !coordinator.preferences.isOverlayPinned)
                 ? "Save & hide"

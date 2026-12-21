@@ -18,6 +18,7 @@ private enum iPadBubblePayload: Equatable, Sendable {
     case timerFinished(label: String, duration: TimeInterval)
     case reminderDue(ReminderItem)
     case dailyWrapUp(tasksCompleted: Int, focusSeconds: TimeInterval)
+    case queryAnswer(title: String, detail: String)
 }
 
 struct ClippyiPadRootView: View {
@@ -73,6 +74,7 @@ struct ClippyiPadRootView: View {
         switch detectedIntent {
         case .tasks(let items): return !items.isEmpty
         case .timer, .reminder: return true
+        case .query(let question): return !question.isEmpty
         }
     }
 
@@ -82,6 +84,8 @@ struct ClippyiPadRootView: View {
             return "Start \(FocusTimerSnapshot.formatDurationShort(duration))"
         case .reminder:
             return "Remind"
+        case .query:
+            return "Ask"
         case .tasks(let items):
             return items.count > 1 ? "Add \(items.count)" : "Add"
         }
@@ -821,6 +825,26 @@ struct ClippyiPadRootView: View {
                 }
                 return
 
+            case .query(let question):
+                guard !question.isEmpty else { return }
+                draftText = ""
+                dailyStats.resetIfNeeded()
+                let answer = ClippyQueryEngine.answer(
+                    question: question,
+                    calendarAuthorized: false,
+                    meetings: [],
+                    openTasksCount: store.openCount,
+                    completedTodayCount: dailyStats.stats.tasksCompleted,
+                    focusSecondsToday: dailyStats.stats.focusSeconds
+                )
+                let detail = answer.needsCalendarPermission
+                    ? "Calendar Q&A is available on Mac. On iPad try \"? tasks\"!"
+                    : (answer.detail ?? "Ask Clippy with ? tasks")
+                showQuickAdd = false
+                isInlineAddFocused = false
+                showBubble(.queryAnswer(title: answer.title, detail: detail))
+                return
+
             case .tasks:
                 break
             }
@@ -1042,6 +1066,14 @@ private struct iPadSmartIntentChip: View {
                 text: "Remind at \(Self.timeFormatter.string(from: fireDate)) — \(text)"
             )
 
+        case .query(let question):
+            chipBody(
+                icon: "questionmark.circle.fill",
+                text: question.isEmpty
+                    ? "Ask Clippy · try \"? tasks\""
+                    : "Ask · \(ClippyQueryEngine.previewLabel(for: question))"
+            )
+
         case .tasks:
             EmptyView()
         }
@@ -1192,6 +1224,7 @@ private struct iPadSpeechBubbleView: View {
         case .timerFinished: return "timer"
         case .reminderDue: return "bell.badge.fill"
         case .dailyWrapUp: return "sparkles"
+        case .queryAnswer: return "questionmark.circle.fill"
         }
     }
 
@@ -1203,6 +1236,8 @@ private struct iPadSpeechBubbleView: View {
             return item.text
         case .dailyWrapUp:
             return "Nice work today!"
+        case .queryAnswer(let title, _):
+            return title
         }
     }
 
@@ -1217,6 +1252,8 @@ private struct iPadSpeechBubbleView: View {
                 tasksCompleted: tasksCompleted,
                 focusSeconds: focusSeconds
             )
+        case .queryAnswer(_, let detail):
+            return detail
         }
     }
 
@@ -1239,6 +1276,9 @@ private struct iPadSpeechBubbleView: View {
 
         case .dailyWrapUp:
             primaryBubbleButton("Done", action: onDismiss)
+
+        case .queryAnswer:
+            primaryBubbleButton("Got it", action: onDismiss)
         }
     }
 
@@ -1380,6 +1420,7 @@ private struct iPadQuickAddSheet: View {
         switch detectedIntent {
         case .tasks(let items): return !items.isEmpty
         case .timer, .reminder: return true
+        case .query(let question): return !question.isEmpty
         }
     }
 
@@ -1389,6 +1430,8 @@ private struct iPadQuickAddSheet: View {
             return "Start \(FocusTimerSnapshot.formatDurationShort(duration))"
         case .reminder:
             return "Remind"
+        case .query:
+            return "Ask"
         case .tasks(let items):
             return items.count > 1 ? "Add \(items.count) items" : "Save"
         }
