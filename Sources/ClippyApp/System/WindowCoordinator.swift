@@ -793,6 +793,35 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         openItem.target = self
         menu.addItem(openItem)
 
+        if let timer = focusTimer.snapshot, timer.isActive {
+            let pauseTitle = timer.isPaused
+                ? "Resume \(timer.label) (\(timer.formattedRemaining))"
+                : "Pause \(timer.label) (\(timer.formattedRemaining))"
+            let pauseItem = NSMenuItem(
+                title: pauseTitle,
+                action: #selector(contextToggleFocusTimer),
+                keyEquivalent: ""
+            )
+            pauseItem.target = self
+            menu.addItem(pauseItem)
+
+            let stopItem = NSMenuItem(
+                title: "Stop Focus Timer",
+                action: #selector(contextStopFocusTimer),
+                keyEquivalent: ""
+            )
+            stopItem.target = self
+            menu.addItem(stopItem)
+        } else {
+            let focus25 = NSMenuItem(
+                title: "Start 25m Focus Timer",
+                action: #selector(contextStartFocus25),
+                keyEquivalent: ""
+            )
+            focus25.target = self
+            menu.addItem(focus25)
+        }
+
         menu.addItem(.separator())
 
         let avatarMenuItem = NSMenuItem(title: "Avatar", action: nil, keyEquivalent: "")
@@ -861,6 +890,19 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     @objc private func contextOpenMain() {
         showOverlay(mode: .main)
+    }
+
+    @objc private func contextStartFocus25() {
+        startFocusTimer(duration: 25 * 60, label: "Focus")
+    }
+
+    @objc private func contextToggleFocusTimer() {
+        focusTimer.togglePause()
+        onStatusBarNeedsRefresh?()
+    }
+
+    @objc private func contextStopFocusTimer() {
+        stopFocusTimer()
     }
 
     @objc private func contextSelectStyle(_ sender: NSMenuItem) {
