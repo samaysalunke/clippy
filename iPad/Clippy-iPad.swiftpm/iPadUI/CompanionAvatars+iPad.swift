@@ -1,4 +1,7 @@
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#endif
 
 struct PaperclipGlyphShape: Shape {
     func path(in rect: CGRect) -> Path {
@@ -90,8 +93,17 @@ struct CompanionCharacterView: View {
     var isBlinking: Bool = false
     var isLookingUp: Bool = false
     var isHappy: Bool = false
+    var isFocused: Bool = false
+    var isSleepy: Bool = false
+    #if canImport(UIKit)
+    var customImage: UIImage? = nil
+    #endif
 
     @Environment(\.colorScheme) private var colorScheme
+
+    private var effectiveSleepy: Bool {
+        isSleepy && !isLookingUp && !isHappy && !isFocused
+    }
 
     private var themeGradient: LinearGradient {
         LinearGradient(
@@ -102,6 +114,24 @@ struct CompanionCharacterView: View {
     }
 
     var body: some View {
+        #if canImport(UIKit)
+        if let customImage {
+            Image(uiImage: customImage)
+                .resizable()
+                .scaledToFill()
+                .frame(width: size * 0.96, height: size * 0.96)
+                .clipShape(Circle())
+                .frame(width: size, height: size)
+        } else {
+            builtInCharacter
+        }
+        #else
+        builtInCharacter
+        #endif
+    }
+
+    @ViewBuilder
+    private var builtInCharacter: some View {
         switch style {
         case .paperclip: paperclipCharacter
         case .buddy: buddyCharacter
@@ -228,37 +258,87 @@ struct CompanionCharacterView: View {
     }
 
     private var outlinedEye: some View {
-        let eyeW = size * 0.13
-        let eyeH = isBlinking ? max(1.5, size * 0.03) : (isHappy ? size * 0.085 : size * 0.16)
+        let isDrooped = effectiveSleepy && !isBlinking
+        let eyeW = size * (isFocused ? 0.145 : (isDrooped ? 0.14 : 0.13))
+        let eyeH = isBlinking
+            ? max(1.5, size * 0.03)
+            : (isHappy ? size * 0.085 : (isFocused ? size * 0.11 : (isDrooped ? size * 0.082 : size * 0.16)))
+        let topRadius = isDrooped ? 1.0 : eyeW * 0.5
+        let outerTopRadius = isDrooped ? 1.4 : (eyeW + 2.4) * 0.5
+
         return ZStack {
-            Capsule()
-                .fill(colorScheme == .dark ? Color(white: 0.12) : .white)
-                .frame(width: eyeW + 2.4, height: max(eyeH + 2.4, 4))
-            Capsule()
-                .fill(isHappy ? theme.accent : (colorScheme == .dark ? .white : Color(white: 0.10)))
-                .frame(width: eyeW, height: eyeH)
+            UnevenRoundedRectangle(
+                topLeadingRadius: outerTopRadius,
+                bottomLeadingRadius: (eyeW + 2.4) * 0.5,
+                bottomTrailingRadius: (eyeW + 2.4) * 0.5,
+                topTrailingRadius: outerTopRadius,
+                style: .continuous
+            )
+            .fill(colorScheme == .dark ? Color(white: 0.12) : .white)
+            .frame(width: eyeW + 2.4, height: max(eyeH + 2.4, 4))
+
+            UnevenRoundedRectangle(
+                topLeadingRadius: topRadius,
+                bottomLeadingRadius: eyeW * 0.5,
+                bottomTrailingRadius: eyeW * 0.5,
+                topTrailingRadius: topRadius,
+                style: .continuous
+            )
+            .fill(isHappy ? theme.accent : (colorScheme == .dark ? .white : Color(white: 0.10)))
+            .frame(width: eyeW, height: eyeH)
         }
+        .offset(y: isDrooped ? size * 0.025 : 0)
         .animation(.easeOut(duration: 0.12), value: isBlinking)
         .animation(.easeOut(duration: 0.16), value: isHappy)
+        .animation(.easeOut(duration: 0.18), value: isFocused)
+        .animation(.easeOut(duration: 0.22), value: effectiveSleepy)
     }
 
     private var whiteEye: some View {
-        let eyeW = size * 0.12
-        let eyeH = isBlinking ? max(1.5, size * 0.03) : (isHappy ? size * 0.075 : size * 0.155)
-        return Capsule()
-            .fill(.white)
-            .frame(width: eyeW, height: eyeH)
-            .animation(.easeOut(duration: 0.12), value: isBlinking)
-            .animation(.easeOut(duration: 0.16), value: isHappy)
+        let isDrooped = effectiveSleepy && !isBlinking
+        let eyeW = size * (isFocused ? 0.14 : (isDrooped ? 0.135 : 0.12))
+        let eyeH = isBlinking
+            ? max(1.5, size * 0.03)
+            : (isHappy ? size * 0.075 : (isFocused ? size * 0.105 : (isDrooped ? size * 0.078 : size * 0.155)))
+        let topRadius = isDrooped ? 1.0 : eyeW * 0.5
+
+        return UnevenRoundedRectangle(
+            topLeadingRadius: topRadius,
+            bottomLeadingRadius: eyeW * 0.5,
+            bottomTrailingRadius: eyeW * 0.5,
+            topTrailingRadius: topRadius,
+            style: .continuous
+        )
+        .fill(Color.white.opacity(isDrooped ? 0.88 : 1.0))
+        .frame(width: eyeW, height: eyeH)
+        .offset(y: isDrooped ? size * 0.026 : 0)
+        .animation(.easeOut(duration: 0.12), value: isBlinking)
+        .animation(.easeOut(duration: 0.16), value: isHappy)
+        .animation(.easeOut(duration: 0.18), value: isFocused)
+        .animation(.easeOut(duration: 0.22), value: effectiveSleepy)
     }
 
     private var ledEye: some View {
-        let eyeW = size * 0.125
-        let eyeH = isBlinking ? max(1.5, size * 0.03) : (isHappy ? size * 0.07 : size * 0.125)
-        return RoundedRectangle(cornerRadius: eyeW * 0.4, style: .continuous)
-            .fill(Color.white)
-            .frame(width: eyeW, height: eyeH)
-            .animation(.easeOut(duration: 0.12), value: isBlinking)
-            .animation(.easeOut(duration: 0.16), value: isHappy)
+        let isDrooped = effectiveSleepy && !isBlinking
+        let eyeW = size * (isFocused ? 0.145 : (isDrooped ? 0.14 : 0.125))
+        let eyeH = isBlinking
+            ? max(1.5, size * 0.03)
+            : (isHappy ? size * 0.07 : (isFocused ? size * 0.095 : (isDrooped ? size * 0.068 : size * 0.125)))
+        let topRadius = isDrooped ? 0.8 : eyeW * 0.4
+
+        return UnevenRoundedRectangle(
+            topLeadingRadius: topRadius,
+            bottomLeadingRadius: eyeW * 0.4,
+            bottomTrailingRadius: eyeW * 0.4,
+            topTrailingRadius: topRadius,
+            style: .continuous
+        )
+        .fill(Color.white.opacity(isDrooped ? 0.80 : 1.0))
+        .frame(width: eyeW, height: eyeH)
+        .offset(y: isDrooped ? size * 0.022 : 0)
+        .animation(.easeOut(duration: 0.12), value: isBlinking)
+        .animation(.easeOut(duration: 0.16), value: isHappy)
+        .animation(.easeOut(duration: 0.18), value: isFocused)
+        .animation(.easeOut(duration: 0.22), value: effectiveSleepy)
     }
 }

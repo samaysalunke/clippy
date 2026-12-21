@@ -237,10 +237,23 @@ struct SettingsInlineView: View {
                 }
 
                 if let calMsg = coordinator.calendarWhispers.statusMessage {
-                    Text(calMsg)
-                        .font(.system(size: 10.5))
-                        .foregroundStyle(.orange)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 8) {
+                        Text(calMsg)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.orange)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 4)
+                        Button(coordinator.calendarWhispers.authorizationActionTitle) {
+                            coordinator.calendarWhispers.promptOrOpenSystemSettings()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3.5)
+                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(theme.accent))
+                        .contentShape(Rectangle())
+                    }
                 } else if let summary = coordinator.calendarWhispers.connectionSummary {
                     HStack(spacing: 6) {
                         Text(summary)

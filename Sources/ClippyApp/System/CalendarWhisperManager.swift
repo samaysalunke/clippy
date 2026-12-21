@@ -1,3 +1,4 @@
+import AppKit
 import ClippyCore
 import EventKit
 import Foundation
@@ -160,6 +161,38 @@ public final class CalendarWhisperManager {
             return "Connected (\(calendarCount) calendars) · Next: \(next.title) at \(formatter.string(from: next.startDate))"
         }
         return "Connected (\(calendarCount) calendars) · No events in the next 24h"
+    }
+
+    public var needsAuthorizationAction: Bool {
+        preferences.calendarWhispersEnabled && !isAuthorized
+    }
+
+    public var authorizationActionTitle: String {
+        switch EKEventStore.authorizationStatus(for: .event) {
+        case .notDetermined:
+            return "Allow access"
+        default:
+            return "Open Calendar Settings"
+        }
+    }
+
+    public func promptOrOpenSystemSettings() {
+        let status = EKEventStore.authorizationStatus(for: .event)
+        switch status {
+        case .notDetermined:
+            Task { @MainActor [weak self] in
+                await self?.requestAccessAndStart()
+            }
+        case .fullAccess:
+            eventStore = EKEventStore()
+            isAuthorized = true
+            statusMessage = nil
+            startPolling()
+        default:
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars") {
+                NSWorkspace.shared.open(url)
+            }
+        }
     }
 
     private func refreshAuthorizationState() {
