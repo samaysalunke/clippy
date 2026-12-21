@@ -241,6 +241,21 @@ struct SettingsInlineView: View {
                         .font(.system(size: 10.5))
                         .foregroundStyle(.orange)
                         .fixedSize(horizontal: false, vertical: true)
+                } else if let summary = coordinator.calendarWhispers.connectionSummary {
+                    HStack(spacing: 6) {
+                        Text(summary)
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Spacer(minLength: 4)
+                        Button("Refresh") {
+                            coordinator.calendarWhispers.refreshNow()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(theme.accent)
+                        .contentShape(Rectangle())
+                    }
                 }
             }
 

@@ -367,26 +367,30 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         activeBubble = payload
         guard let bubblePanel, let bubbleHostingView else { return }
 
-        bubbleHostingView.layoutSubtreeIfNeeded()
-        let fitting = bubbleHostingView.fittingSize
-        let size = CGSize(
-            width: max(300, ceil(fitting.width)),
-            height: max(96, ceil(fitting.height))
-        )
+        // Defer one runloop tick so SwiftUI renders the new payload before measuring fittingSize
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.activeBubble == payload else { return }
+            bubbleHostingView.layoutSubtreeIfNeeded()
+            let fitting = bubbleHostingView.fittingSize
+            let size = CGSize(
+                width: max(300, ceil(fitting.width)),
+                height: max(108, ceil(fitting.height))
+            )
 
-        let screen = resolveTargetScreen()
-        let visibleFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        let anchor: CGRect? = preferences.isCompanionVisible ? companionPanel?.frame : nil
-        let placement = PanelPlacement.overlayPlacement(size: size, anchoredTo: anchor, in: visibleFrame)
+            let screen = self.resolveTargetScreen()
+            let visibleFrame = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+            let anchor: CGRect? = self.preferences.isCompanionVisible ? self.companionPanel?.frame : nil
+            let placement = PanelPlacement.overlayPlacement(size: size, anchoredTo: anchor, in: visibleFrame)
 
-        bubblePanel.setFrame(placement.frame, display: true)
-        bubblePanel.alphaValue = 0
-        bubblePanel.orderFrontRegardless()
+            bubblePanel.setFrame(placement.frame, display: true)
+            bubblePanel.alphaValue = 0
+            bubblePanel.orderFrontRegardless()
 
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
-            bubblePanel.animator().alphaValue = 1
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.18
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                bubblePanel.animator().alphaValue = 1
+            }
         }
     }
 
