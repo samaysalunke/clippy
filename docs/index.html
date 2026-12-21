@@ -340,6 +340,19 @@
       text-decoration-color: var(--accent-ink);
     }
 
+    .ipad-guide-link {
+      color: var(--ink-secondary);
+      font-weight: 500;
+      text-decoration: underline;
+      text-decoration-color: var(--hairline-strong);
+      transition: color 180ms ease, text-decoration-color 180ms ease;
+    }
+
+    .ipad-guide-link:hover {
+      color: var(--ink);
+      text-decoration-color: var(--ink-secondary);
+    }
+
     /* ── Interactive Mac Desk Stage ──────────────────────────────────────── */
     .playground-wrap {
       display: flex;
@@ -1541,12 +1554,16 @@
       border-radius: 5px;
     }
 
-    /* Collapsible First-Time Mac Open Note */
-    .first-launch {
+    /* Collapsible First-Time Open Notes (Mac & iPad) */
+    .first-launch-group {
       margin-top: 2rem;
       max-width: 44rem;
       border-top: 1px solid var(--hairline);
+    }
+
+    .first-launch {
       border-bottom: 1px solid var(--hairline);
+      scroll-margin-top: 2rem;
     }
 
     .first-launch summary {
@@ -1595,6 +1612,18 @@
     .first-launch-body p {
       margin: 0 0 0.75rem;
       max-width: 62ch;
+    }
+
+    .first-launch-body a {
+      color: var(--accent-ink);
+      font-weight: 600;
+      text-decoration: underline;
+      text-decoration-color: var(--accent-ring);
+      transition: color 160ms ease, text-decoration-color 160ms ease;
+    }
+
+    .first-launch-body a:hover {
+      text-decoration-color: var(--accent-ink);
     }
 
     .first-launch-steps {
@@ -1766,7 +1795,7 @@
       <a class="topbar-link" href="#install">How to install</a>
       <span class="version-chip" aria-label="Latest version">
         <span class="version-dot" aria-hidden="true"></span>
-        <span id="nav-version">v2.0.1</span>
+        <span id="nav-version">v2.1.2</span>
       </span>
     </div>
   </header>
@@ -1796,7 +1825,7 @@
             </a>
 
             <p class="release-meta">
-              <span id="release-version">v2.0.1</span>
+              <span id="release-version">v2.1.2</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span id="release-size">1.3 MB</span>
               <span class="meta-sep" aria-hidden="true">·</span>
@@ -1811,6 +1840,8 @@
                 class="ipad-link"
                 href="https://github.com/samaysalunke/clippy/releases/latest/download/Clippy-iPad.swiftpm.zip"
               >Download the iPad bundle</a>
+              <span class="meta-sep" aria-hidden="true">·</span>
+              <a class="ipad-guide-link" href="#first-launch-ipad">First-time setup</a>
             </p>
           </div>
         </div>
@@ -2044,28 +2075,54 @@
         </li>
       </ol>
 
-      <details class="first-launch">
-        <summary>
-          <svg class="shield-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
-            <path d="m9 12 2 2 4-4"/>
-          </svg>
-          <span>First time opening on Mac?</span>
-          <svg class="chevron-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="m6 9 6 6 6-6"/>
-          </svg>
-        </summary>
-        <div class="first-launch-body">
-          <p>
-            Clippy is an independent Mac app and doesn't have Apple notarization yet, so macOS will ask you to confirm it just once when you open it for the first time:
-          </p>
-          <ol class="first-launch-steps">
-            <li>Open <strong>Clippy</strong> from Applications. If macOS says it couldn't verify the developer, click <strong>Done</strong> (or <strong>OK</strong>).</li>
-            <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down to the Security section, and click <strong>Open Anyway</strong> next to Clippy.</li>
-            <li>Confirm with Touch ID or your Mac password — after that, Clippy opens normally every time.</li>
-          </ol>
-        </div>
-      </details>
+      <div class="first-launch-group">
+        <details class="first-launch" id="first-launch-mac">
+          <summary>
+            <svg class="shield-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/>
+              <path d="m9 12 2 2 4-4"/>
+            </svg>
+            <span>First time opening on Mac?</span>
+            <svg class="chevron-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </summary>
+          <div class="first-launch-body">
+            <p>
+              Clippy is an independent Mac app and doesn't have Apple notarization yet, so macOS will ask you to confirm it just once when you open it for the first time:
+            </p>
+            <ol class="first-launch-steps">
+              <li>Open <strong>Clippy</strong> from Applications. If macOS says it couldn't verify the developer, click <strong>Done</strong> (or <strong>OK</strong>).</li>
+              <li>Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down to the Security section, and click <strong>Open Anyway</strong> next to Clippy.</li>
+              <li>Confirm with Touch ID or your Mac password — after that, Clippy opens normally every time.</li>
+            </ol>
+          </div>
+        </details>
+
+        <details class="first-launch" id="first-launch-ipad">
+          <summary>
+            <svg class="shield-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="2" width="16" height="20" rx="2"/>
+              <line x1="12" y1="18" x2="12.01" y2="18"/>
+            </svg>
+            <span>First time opening on iPad?</span>
+            <svg class="chevron-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m6 9 6 6 6-6"/>
+            </svg>
+          </summary>
+          <div class="first-launch-body">
+            <p>
+              Clippy for iPad isn't on the App Store yet, so it runs inside Apple's free <strong>Swift Playgrounds</strong> app — no coding or Mac required:
+            </p>
+            <ol class="first-launch-steps">
+              <li>Install Apple's free <a href="https://apps.apple.com/app/swift-playgrounds/id908519492" target="_blank" rel="noopener noreferrer">Swift Playgrounds</a> app from the App Store on your iPad (iPadOS 17 or later).</li>
+              <li>Download <span class="inline-token">Clippy-iPad.swiftpm.zip</span> on your iPad (or AirDrop it from your Mac) and open it in the <strong>Files</strong> app.</li>
+              <li>Tap the zip file once to unzip it — a <strong>Clippy-iPad</strong> app bundle will appear right next to it.</li>
+              <li>Tap <strong>Clippy-iPad</strong> to open it in Swift Playgrounds, then tap the <strong>Play</strong> button to launch Clippy. Tip: use iPad <strong>Slide Over</strong> to float Clippy alongside any other app.</li>
+            </ol>
+          </div>
+        </details>
+      </div>
     </section>
   </main>
 
@@ -2909,7 +2966,25 @@
       renderTimerAndReminders();
       renderSmartIntent();
 
-      /* Live GitHub release version & DMG size (silent fallback to v2.0.1 · 1.3 MB) */
+      /* Auto-open Mac/iPad first-launch disclosure when targeted via hash link */
+      function openHashDisclosure(targetId) {
+        const id = targetId || (window.location.hash ? window.location.hash.slice(1) : "");
+        if (id === "first-launch-mac" || id === "first-launch-ipad") {
+          const el = document.getElementById(id);
+          if (el && el.tagName === "DETAILS") {
+            el.open = true;
+          }
+        }
+      }
+      window.addEventListener("hashchange", function () { openHashDisclosure(); });
+      document.querySelectorAll('a[href="#first-launch-ipad"], a[href="#first-launch-mac"]').forEach(function (link) {
+        link.addEventListener("click", function () {
+          openHashDisclosure(link.getAttribute("href").slice(1));
+        });
+      });
+      openHashDisclosure();
+
+      /* Live GitHub release version & DMG size (silent fallback to v2.1.2 · 1.3 MB) */
       (function fetchLatestRelease() {
         if (typeof fetch !== "function") return;
         fetch("https://api.github.com/repos/samaysalunke/clippy/releases/latest", {
