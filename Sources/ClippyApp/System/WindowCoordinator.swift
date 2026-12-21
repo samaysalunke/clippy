@@ -399,6 +399,20 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         bubblePanel?.orderOut(nil)
     }
 
+    public func joinMeeting(_ meeting: UpcomingMeeting) {
+        if let url = meeting.joinURL {
+            NSWorkspace.shared.open(url)
+        }
+        // User already joined — suppress any remaining stages (like "At start") for this event.
+        calendarWhispers.muteEvent(meeting.id)
+        dismissBubble()
+    }
+
+    public func muteMeetingReminders(_ meetingID: String) {
+        calendarWhispers.muteEvent(meetingID)
+        dismissBubble()
+    }
+
     public func clearDraft() {
         draftText = ""
         requestInputFocus()
@@ -657,14 +671,25 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             self.scheduleOverlaySizeSync()
         }
 
-        calendarWhispers.onMeetingWhisper = { [weak self] meeting in
+        calendarWhispers.onMeetingWhisper = { [weak self] trigger in
             guard let self else { return }
-            self.notifications.playChime(.meetingWhisper)
-            self.showBubble(.meetingWhisper(meeting))
+            let meeting = trigger.meeting
+            let stage = trigger.stage
+            self.notifications.playChime(stage == .startingNow ? .meetingStarting : .meetingWhisper)
+            self.showBubble(.meetingWhisper(meeting, stage: stage))
             if !self.preferences.isCompanionVisible {
+                let stageNote = meeting.stageSubtitle(for: stage)
+                let body: String
+                if stage == .startingNow, meeting.joinURL != nil {
+                    body = "Starting now — open Clippy to join."
+                } else if meeting.joinURL != nil {
+                    body = "\(stageNote) · Join link ready in Clippy."
+                } else {
+                    body = stageNote
+                }
                 self.notifications.postSystemNotification(
-                    title: "\(meeting.title) (\(meeting.relativeStartLabel()))",
-                    body: meeting.joinURL != nil ? "Open Clippy to join the meeting." : "Upcoming calendar event."
+                    title: meeting.title,
+                    body: body
                 )
             }
             self.scheduleOverlaySizeSync()

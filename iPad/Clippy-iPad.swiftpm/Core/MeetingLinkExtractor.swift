@@ -32,6 +32,40 @@ public struct UpcomingMeeting: Identifiable, Equatable, Sendable {
         let mins = max(1, Int(ceil(delta / 60.0)))
         return "in \(mins)m"
     }
+
+    public func overlaySubtitle(from now: Date = Date()) -> String {
+        let delta = startDate.timeIntervalSince(now)
+        if delta <= 0 {
+            return "Happening now"
+        }
+        if delta <= 30 {
+            return "Starting now"
+        }
+        return "Starts \(relativeStartLabel(from: now))"
+    }
+
+    public func stageSubtitle(for stage: MeetingWhisperStage, from now: Date = Date()) -> String {
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        formatter.dateStyle = .none
+        let clock = formatter.string(from: startDate)
+        let delta = startDate.timeIntervalSince(now)
+
+        switch stage {
+        case .headsUp30m:
+            return "Heads-up · \(relativeStartLabel(from: now)) · \(clock)"
+        case .soon5m:
+            if delta <= 30 {
+                return "Starting now · \(clock)"
+            }
+            return "Starts \(relativeStartLabel(from: now)) · \(clock)"
+        case .startingNow:
+            if delta < -15 {
+                return "Happening now · \(clock)"
+            }
+            return "Starting now · \(clock)"
+        }
+    }
 }
 
 public enum MeetingLinkExtractor {

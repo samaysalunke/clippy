@@ -222,18 +222,50 @@ struct SettingsInlineView: View {
             Divider().opacity(0.4)
 
             // 3. Calendar meeting whispers
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
                 settingRow(
                     title: "Calendar meeting whispers",
-                    subtitle: "Whisper \(coordinator.preferences.calendarLeadMinutes)m before Calendar meetings"
+                    subtitle: "Remind \(MeetingWhisperStage.summaryLabel(for: coordinator.preferences.calendarReminderStages))"
                 ) {
                     Toggle("", isOn: Binding(
                         get: { coordinator.preferences.calendarWhispersEnabled },
-                        set: { coordinator.calendarWhispers.setEnabled($0) }
+                        set: {
+                            coordinator.calendarWhispers.setEnabled($0)
+                            coordinator.scheduleOverlaySizeSync()
+                        }
                     ))
                     .labelsHidden()
                     .toggleStyle(.switch)
                     .controlSize(.small)
+                }
+
+                if coordinator.preferences.calendarWhispersEnabled {
+                    HStack(spacing: 6) {
+                        Text("Alerts")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+
+                        ForEach(MeetingWhisperStage.allCases) { stage in
+                            let isOn = coordinator.preferences.calendarReminderStages.contains(stage)
+                            Button {
+                                coordinator.preferences.toggleCalendarReminderStage(stage)
+                                coordinator.calendarWhispers.refreshNow()
+                            } label: {
+                                Text(stage.chipLabel)
+                                    .font(.system(size: 10.5, weight: isOn ? .semibold : .medium).monospacedDigit())
+                                    .foregroundStyle(isOn ? .white : .secondary)
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3.5)
+                                    .background(
+                                        Capsule().fill(isOn ? theme.accent : Color.primary.opacity(0.07))
+                                    )
+                                    .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                        }
+
+                        Spacer(minLength: 0)
+                    }
                 }
 
                 if let calMsg = coordinator.calendarWhispers.statusMessage {

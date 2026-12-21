@@ -69,6 +69,7 @@ public final class AppPreferences {
         static let soundEffectsEnabled = "clippy.soundEffectsEnabled"
         static let calendarWhispersEnabled = "clippy.calendarWhispersEnabled"
         static let calendarLeadMinutes = "clippy.calendarLeadMinutes"
+        static let calendarReminderStages = "clippy.calendarReminderStages"
         static let useCustomAvatar = "clippy.useCustomAvatar"
         static let dailyWrapUpEnabled = "clippy.dailyWrapUpEnabled"
         static let dailyWrapUpHour = "clippy.dailyWrapUpHour"
@@ -145,6 +146,29 @@ public final class AppPreferences {
 
     public var calendarLeadMinutes: Int {
         didSet { defaults.set(calendarLeadMinutes, forKey: Keys.calendarLeadMinutes) }
+    }
+
+    public var calendarReminderStages: [MeetingWhisperStage] {
+        didSet {
+            let normalized = Array(Set(calendarReminderStages)).sorted()
+            let finalStages = normalized.isEmpty ? [.startingNow] : normalized
+            if finalStages != calendarReminderStages {
+                calendarReminderStages = finalStages
+                return
+            }
+            defaults.set(finalStages.map(\.rawValue), forKey: Keys.calendarReminderStages)
+        }
+    }
+
+    public func toggleCalendarReminderStage(_ stage: MeetingWhisperStage) {
+        var current = Set(calendarReminderStages)
+        if current.contains(stage) {
+            guard current.count > 1 else { return }
+            current.remove(stage)
+        } else {
+            current.insert(stage)
+        }
+        calendarReminderStages = current.sorted()
     }
 
     public var useCustomAvatar: Bool {
@@ -252,6 +276,13 @@ public final class AppPreferences {
 
         let storedLead = defaults.integer(forKey: Keys.calendarLeadMinutes)
         self.calendarLeadMinutes = (1...15).contains(storedLead) ? storedLead : 3
+
+        if let rawStages = defaults.array(forKey: Keys.calendarReminderStages) as? [Int] {
+            let parsed = Array(Set(rawStages.compactMap(MeetingWhisperStage.init(rawValue:)))).sorted()
+            self.calendarReminderStages = parsed.isEmpty ? MeetingWhisperStage.defaultStages : parsed
+        } else {
+            self.calendarReminderStages = MeetingWhisperStage.defaultStages
+        }
 
         if defaults.object(forKey: Keys.useCustomAvatar) != nil {
             self.useCustomAvatar = defaults.bool(forKey: Keys.useCustomAvatar)

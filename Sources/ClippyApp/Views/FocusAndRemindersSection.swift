@@ -122,16 +122,16 @@ struct FocusAndRemindersSection: View {
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
-                Text("Starts \(meeting.relativeStartLabel())")
+                Text(meeting.overlaySubtitle())
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
             }
 
             Spacer(minLength: 4)
 
-            if let url = meeting.joinURL {
+            if meeting.joinURL != nil {
                 Button("Join") {
-                    NSWorkspace.shared.open(url)
+                    coordinator.joinMeeting(meeting)
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 11.5, weight: .semibold))

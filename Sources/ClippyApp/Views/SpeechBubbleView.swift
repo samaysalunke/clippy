@@ -5,7 +5,7 @@ import SwiftUI
 public enum ClippyBubblePayload: Equatable, Sendable {
     case timerFinished(label: String, duration: TimeInterval)
     case reminderDue(ReminderItem)
-    case meetingWhisper(UpcomingMeeting)
+    case meetingWhisper(UpcomingMeeting, stage: MeetingWhisperStage)
     case dailyWrapUp(tasksCompleted: Int, focusSeconds: TimeInterval)
 }
 
@@ -68,7 +68,10 @@ struct SpeechBubbleView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(theme.accent.opacity(0.45), lineWidth: 1.2)
+                        .strokeBorder(
+                            theme.accent.opacity(isUrgentPayload(payload) ? 0.72 : 0.45),
+                            lineWidth: isUrgentPayload(payload) ? 1.5 : 1.2
+                        )
                 )
 
                 // Classic Clippy speech-bubble pointer when floating badge is visible
@@ -83,17 +86,29 @@ struct SpeechBubbleView: View {
         }
     }
 
+    private func isUrgentPayload(_ payload: ClippyBubblePayload) -> Bool {
+        if case .meetingWhisper(_, let stage) = payload {
+            return stage == .startingNow
+        }
+        return false
+    }
+
     private func bubbleIcon(for payload: ClippyBubblePayload) -> some View {
         let iconName: String = switch payload {
         case .timerFinished: "timer"
         case .reminderDue: "bell.badge.fill"
-        case .meetingWhisper: "video.fill"
+        case .meetingWhisper(let meeting, let stage):
+            switch stage {
+            case .headsUp30m: "calendar.badge.clock"
+            case .soon5m: "clock.badge.exclamationmark"
+            case .startingNow: meeting.joinURL != nil ? "video.fill" : "calendar.circle.fill"
+            }
         case .dailyWrapUp: "sparkles"
         }
 
         return ZStack {
             Circle()
-                .fill(theme.accent.opacity(0.16))
+                .fill(theme.accent.opacity(isUrgentPayload(payload) ? 0.22 : 0.16))
                 .frame(width: 30, height: 30)
             Image(systemName: iconName)
                 .font(.system(size: 13.5, weight: .semibold))
@@ -107,7 +122,7 @@ struct SpeechBubbleView: View {
             return "\(label) finished!"
         case .reminderDue(let item):
             return item.text
-        case .meetingWhisper(let meeting):
+        case .meetingWhisper(let meeting, _):
             return meeting.title
         case .dailyWrapUp:
             return "Nice work today!"
@@ -120,8 +135,8 @@ struct SpeechBubbleView: View {
             return "\(FocusTimerSnapshot.formatDurationShort(duration)) focus session complete"
         case .reminderDue:
             return "Reminder · Just now"
-        case .meetingWhisper(let meeting):
-            return "Starts \(meeting.relativeStartLabel())"
+        case .meetingWhisper(let meeting, let stage):
+            return meeting.stageSubtitle(for: stage)
         case .dailyWrapUp(let tasksCompleted, let focusSeconds):
             return DailyStatsStore.formatSummary(
                 tasksCompleted: tasksCompleted,
@@ -150,15 +165,46 @@ struct SpeechBubbleView: View {
                 coordinator.snoozeReminderFromBubble(item.id, minutes: 5)
             }
 
-        case .meetingWhisper(let meeting):
-            if let url = meeting.joinURL {
-                bubblePrimaryButton("Join meeting") {
-                    NSWorkspace.shared.open(url)
+        case .meetingWhisper(let meeting, let stage):
+            switch stage {
+            case .headsUp30m:
+                bubblePrimaryButton("Got it") {
                     coordinator.dismissBubble()
                 }
-            }
-            bubbleSecondaryButton("Dismiss") {
-                coordinator.dismissBubble()
+                bubbleSecondaryButton("Mute event") {
+                    coordinator.muteMeetingReminders(meeting.id)
+                }
+
+            case .soon5m:
+                if meeting.joinURL != nil {
+                    bubblePrimaryButton("Join meeting", systemImage: "video.fill") {
+                        coordinator.joinMeeting(meeting)
+                    }
+                    bubbleSecondaryButton("Dismiss") {
+                        coordinator.dismissBubble()
+                    }
+                } else {
+                    bubblePrimaryButton("Got it") {
+                        coordinator.dismissBubble()
+                    }
+                    bubbleSecondaryButton("Mute event") {
+                        coordinator.muteMeetingReminders(meeting.id)
+                    }
+                }
+
+            case .startingNow:
+                if meeting.joinURL != nil {
+                    bubblePrimaryButton("Join now", systemImage: "video.fill") {
+                        coordinator.joinMeeting(meeting)
+                    }
+                    bubbleSecondaryButton("Dismiss") {
+                        coordinator.dismissBubble()
+                    }
+                } else {
+                    bubblePrimaryButton("Got it") {
+                        coordinator.dismissBubble()
+                    }
+                }
             }
 
         case .dailyWrapUp:
@@ -169,15 +215,25 @@ struct SpeechBubbleView: View {
         Spacer(minLength: 0)
     }
 
-    private func bubblePrimaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func bubblePrimaryButton(
+        _ title: String,
+        systemImage: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.accent))
-                .contentShape(Rectangle())
+            HStack(spacing: 5) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(theme.accent))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

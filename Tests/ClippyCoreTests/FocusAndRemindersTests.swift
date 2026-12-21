@@ -125,4 +125,115 @@ struct FocusAndRemindersTests {
         )
         #expect(zoom?.host?.contains("zoom.us") == true)
     }
+
+    @Test("MeetingReminderTracker fires 30m, 5m, and At start stages cleanly once each")
+    func multiStageMeetingLifecycle() {
+        let start = makeDate(hour: 11, minute: 0)
+        let meeting = UpcomingMeeting(
+            id: "evt-standup-1",
+            title: "Design Sync",
+            startDate: start,
+            endDate: start.addingTimeInterval(1800),
+            joinURL: URL(string: "https://meet.google.com/abc-defg-hij")
+        )
+        let allStages = Set(MeetingWhisperStage.defaultStages)
+        var tracker = MeetingReminderTracker()
+
+        // 45m before: too early
+        #expect(tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(-45 * 60)) == nil)
+
+        // 30m before: fires heads-up once
+        let t30 = tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(-30 * 60))
+        #expect(t30?.stage == .headsUp30m)
+        #expect(tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(-20 * 60)) == nil)
+
+        // 5m before: fires 5m reminder once
+        let t5 = tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(-5 * 60))
+        #expect(t5?.stage == .soon5m)
+        #expect(tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(-3 * 60)) == nil)
+
+        // Right at start (T-15s): fires startingNow once
+        let tNow = tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(-15))
+        #expect(tNow?.stage == .startingNow)
+        #expect(tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(30)) == nil)
+    }
+
+    @Test("MeetingReminderTracker skips stale stages on short-lead invites and avoids double-buzz")
+    func shortLeadAndAntiDoubleBuzz() {
+        let start = makeDate(hour: 14, minute: 0)
+        let meeting4m = UpcomingMeeting(
+            id: "evt-4m",
+            title: "Quick Sync",
+            startDate: start,
+            endDate: start.addingTimeInterval(1800),
+            joinURL: URL(string: "https://zoom.us/j/999")
+        )
+        let allStages = Set(MeetingWhisperStage.defaultStages)
+        var tracker = MeetingReminderTracker()
+
+        // Created 4m away -> fires 5m immediately (never retroactively fires 30m), then fires At start
+        let first = tracker.nextTrigger(for: [meeting4m], enabledStages: allStages, at: start.addingTimeInterval(-4 * 60))
+        #expect(first?.stage == .soon5m)
+        let second = tracker.nextTrigger(for: [meeting4m], enabledStages: allStages, at: start.addingTimeInterval(-10))
+        #expect(second?.stage == .startingNow)
+
+        // Created 1m away -> skips 5m (within 90s of At start) and fires only At start cleanly
+        let meeting1m = UpcomingMeeting(
+            id: "evt-1m",
+            title: "Urgent Call",
+            startDate: start,
+            endDate: start.addingTimeInterval(1800),
+            joinURL: nil
+        )
+        #expect(tracker.nextTrigger(for: [meeting1m], enabledStages: allStages, at: start.addingTimeInterval(-60)) == nil)
+        let nowOnly = tracker.nextTrigger(for: [meeting1m], enabledStages: allStages, at: start.addingTimeInterval(-20))
+        #expect(nowOnly?.stage == .startingNow)
+
+        // If user disables At start (only 5m enabled), 1m-away invite fires 5m immediately
+        var tracker5mOnly = MeetingReminderTracker()
+        let only5m = tracker5mOnly.nextTrigger(for: [meeting1m], enabledStages: [.soon5m], at: start.addingTimeInterval(-60))
+        #expect(only5m?.stage == .soon5m)
+    }
+
+    @Test("Muting a joined meeting suppresses later At start popup and preferences persist stages")
+    func muteJoinedEventAndPersistStages() {
+        let start = makeDate(hour: 15, minute: 0)
+        let meeting = UpcomingMeeting(
+            id: "evt-joined",
+            title: "1:1",
+            startDate: start,
+            endDate: start.addingTimeInterval(1800),
+            joinURL: URL(string: "https://meet.google.com/xyz-abcd-efg")
+        )
+        let allStages = Set(MeetingWhisperStage.defaultStages)
+        var tracker = MeetingReminderTracker()
+
+        let at5m = tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start.addingTimeInterval(-5 * 60))
+        #expect(at5m?.stage == .soon5m)
+
+        // User clicks Join meeting at 5m -> mute remaining alerts for this event
+        tracker.muteEvent(meeting.id)
+        #expect(tracker.nextTrigger(for: [meeting], enabledStages: allStages, at: start) == nil)
+
+        // AppPreferences persists selected stages and keeps at least one enabled
+        let suiteName = "clippy.stages.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let prefs = AppPreferences(defaults: defaults)
+        #expect(prefs.calendarReminderStages == [.headsUp30m, .soon5m, .startingNow])
+
+        prefs.toggleCalendarReminderStage(.headsUp30m)
+        #expect(prefs.calendarReminderStages == [.soon5m, .startingNow])
+
+        prefs.toggleCalendarReminderStage(.soon5m)
+        #expect(prefs.calendarReminderStages == [.startingNow])
+
+        // Cannot disable the final active stage
+        prefs.toggleCalendarReminderStage(.startingNow)
+        #expect(prefs.calendarReminderStages == [.startingNow])
+
+        let reloaded = AppPreferences(defaults: defaults)
+        #expect(reloaded.calendarReminderStages == [.startingNow])
+    }
 }

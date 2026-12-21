@@ -13,13 +13,13 @@ public final class CalendarWhisperManager {
     public private(set) var statusMessage: String?
     public private(set) var isAuthorized: Bool = false
 
-    public var onMeetingWhisper: (@MainActor (UpcomingMeeting) -> Void)?
+    public var onMeetingWhisper: (@MainActor (MeetingWhisperTrigger) -> Void)?
 
     private var eventStore = EKEventStore()
     private let preferences: AppPreferences
     private var pollTask: Task<Void, Never>?
     private var storeChangedObserver: NSObjectProtocol?
-    private var whisperedEventKeys: Set<String> = []
+    private var tracker = MeetingReminderTracker()
 
     public init(preferences: AppPreferences) {
         self.preferences = preferences
@@ -57,6 +57,10 @@ public final class CalendarWhisperManager {
         }
     }
 
+    public func muteEvent(_ eventID: String) {
+        tracker.muteEvent(eventID)
+    }
+
     public func stop() {
         pollTask?.cancel()
         pollTask = nil
@@ -84,7 +88,7 @@ public final class CalendarWhisperManager {
         let now = Date()
         let windowEnd = now.addingTimeInterval(24 * 60 * 60) // Look ahead 24 hours for diagnostics
         let predicate = eventStore.predicateForEvents(
-            withStart: now.addingTimeInterval(-120),
+            withStart: now.addingTimeInterval(-300),
             end: windowEnd,
             calendars: calendars.isEmpty ? nil : calendars
         )
@@ -97,7 +101,7 @@ public final class CalendarWhisperManager {
                    attendees.contains(where: { $0.isCurrentUser && $0.participantStatus == .declined }) {
                     return false
                 }
-                return event.endDate > now && event.startDate >= now.addingTimeInterval(-120)
+                return event.endDate > now && event.startDate >= now.addingTimeInterval(-300)
             }
             .sorted { lhs, rhs in
                 if lhs.startDate != rhs.startDate {
@@ -130,22 +134,22 @@ public final class CalendarWhisperManager {
 
         nextMeeting24h = mapped.first
 
-        // Surface in main overlay if within 30 minutes
+        // Surface in main overlay if within 30 minutes before start through 5 minutes after start
         if let soon = mapped.first(where: { $0.startDate.timeIntervalSince(now) <= 30 * 60 }) {
             nextMeeting = soon
         } else {
             nextMeeting = nil
         }
 
-        // Check ALL events inside the whisper window (not just events.first!) so overlapping blocks never hide a real meeting
-        let leadSeconds = TimeInterval(preferences.calendarLeadMinutes * 60)
-        for meeting in mapped {
-            let secondsUntil = meeting.startDate.timeIntervalSince(now)
-            if secondsUntil <= leadSeconds && secondsUntil >= -120 && !whisperedEventKeys.contains(meeting.id) {
-                whisperedEventKeys.insert(meeting.id)
-                onMeetingWhisper?(meeting)
-                break
-            }
+        tracker.pruneIfNeeded(keeping: Set(mapped.map(\.id)))
+
+        // Evaluate all upcoming events across enabled stages (30m -> 5m -> At start)
+        if let trigger = tracker.nextTrigger(
+            for: mapped,
+            enabledStages: Set(preferences.calendarReminderStages),
+            at: now
+        ) {
+            onMeetingWhisper?(trigger)
         }
     }
 
@@ -243,7 +247,7 @@ public final class CalendarWhisperManager {
         pollTask?.cancel()
         pollTask = Task { @MainActor [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(25))
+                try? await Task.sleep(for: .seconds(15))
                 guard !Task.isCancelled else { break }
                 self?.refreshNow()
             }
