@@ -8,6 +8,7 @@ struct QuickAddView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var accentColor: Color { coordinator.preferences.theme.accent }
+    private var readableAccent: Color { coordinator.preferences.theme.readableAccent(for: colorScheme) }
 
     private var detectedIntent: ParsedIntent {
         SmartInputParser.parse(coordinator.draftText)
@@ -46,11 +47,11 @@ struct QuickAddView: View {
             // Recessed multiline input surface
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(colorScheme == .dark ? Color.white.opacity(0.06) : Color.black.opacity(0.04))
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.08) : Color.black.opacity(0.05))
                     .overlay(
                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                             .strokeBorder(
-                                accentColor.opacity(0.38),
+                                readableAccent.opacity(colorScheme == .dark ? 0.50 : 0.42),
                                 lineWidth: 1
                             )
                     )
@@ -58,7 +59,7 @@ struct QuickAddView: View {
                 if coordinator.draftText.isEmpty {
                     Text("Task, \"25m focus\", or \"? next meeting\"…")
                         .font(.system(size: 13.5))
-                        .foregroundStyle(.secondary.opacity(0.78))
+                        .foregroundStyle(.secondary)
                         .padding(.leading, 12)
                         .padding(.top, 10)
                         .allowsHitTesting(false)
@@ -112,10 +113,14 @@ struct QuickAddView: View {
                         .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                         .padding(.horizontal, 13)
                         .padding(.vertical, 5.5)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(hasValidInput ? Color.white : Color.secondary)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                .fill(hasValidInput ? accentColor : accentColor.opacity(0.35))
+                                .fill(
+                                    hasValidInput
+                                        ? accentColor
+                                        : Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.09)
+                                )
                         )
                         .contentShape(Rectangle())
                 }
@@ -142,11 +147,14 @@ struct QuickAddView: View {
                         }
                         .buttonStyle(.plain)
                         .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, 8)
+                        .foregroundStyle(readableAccent)
+                        .padding(.horizontal, 8.5)
                         .padding(.vertical, 3)
                         .background(
-                            Capsule().fill(accentColor.opacity(0.11))
+                            Capsule().fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                        )
+                        .overlay(
+                            Capsule().strokeBorder(readableAccent.opacity(0.28), lineWidth: 0.75)
                         )
                         .contentShape(Rectangle())
                     }
@@ -167,7 +175,7 @@ struct QuickAddView: View {
             HStack(spacing: 6) {
                 Image(systemName: "timer")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(readableAccent)
                 Text("Timer · \(FocusTimerSnapshot.formatDurationShort(duration)) — \(label)")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.primary)
@@ -185,14 +193,14 @@ struct QuickAddView: View {
             .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(accentColor.opacity(0.10))
+                    .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.10))
             )
 
         case .reminder(let fireDate, let text):
             HStack(spacing: 6) {
                 Image(systemName: "bell.fill")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(readableAccent)
                 Text("Remind at \(Self.timeFormatter.string(from: fireDate)) — \(text)")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.primary)
@@ -210,7 +218,7 @@ struct QuickAddView: View {
             .padding(.vertical, 5)
             .background(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(accentColor.opacity(0.10))
+                    .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.10))
             )
 
         case .query(let question):
@@ -218,17 +226,17 @@ struct QuickAddView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "questionmark.circle.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(readableAccent)
                     ForEach(ClippyQueryEngine.quickSuggestions, id: \.self) { suggestion in
                         Button(suggestion) {
                             coordinator.runQuery(suggestion)
                         }
                         .buttonStyle(.plain)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(accentColor)
-                        .padding(.horizontal, 7)
+                        .foregroundStyle(readableAccent)
+                        .padding(.horizontal, 7.5)
                         .padding(.vertical, 2.5)
-                        .background(Capsule().fill(accentColor.opacity(0.14)))
+                        .background(Capsule().fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.13)))
                         .contentShape(Capsule())
                     }
                     Spacer(minLength: 0)
@@ -237,13 +245,13 @@ struct QuickAddView: View {
                 .padding(.vertical, 5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(accentColor.opacity(0.08))
+                        .fill(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08))
                 )
             } else {
                 HStack(spacing: 6) {
                     Image(systemName: "questionmark.circle.fill")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(accentColor)
+                        .foregroundStyle(readableAccent)
                     Text("Ask · \(ClippyQueryEngine.previewLabel(for: question))")
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.primary)
@@ -261,7 +269,7 @@ struct QuickAddView: View {
                 .padding(.vertical, 5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(accentColor.opacity(0.10))
+                        .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.10))
                 )
             }
 

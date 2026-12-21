@@ -30,6 +30,33 @@ struct VisualEffectBackground: NSViewRepresentable {
     }
 }
 
+/// High-contrast frosted macOS surface that preserves subtle native blur without ever
+/// washing out into muddy gray when floating over bright white documents in Dark Mode
+/// (or dark windows in Light Mode).
+struct ClippySurfaceBackground: View {
+    var cornerRadius: CGFloat = 16
+    var material: NSVisualEffectView.Material = .hudWindow
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        ZStack {
+            VisualEffectBackground(
+                material: material,
+                blendingMode: .behindWindow,
+                state: .active,
+                cornerRadius: cornerRadius
+            )
+
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(
+                    colorScheme == .dark
+                        ? Color(red: 0.105, green: 0.115, blue: 0.140).opacity(0.88)
+                        : Color(red: 0.985, green: 0.988, blue: 0.994).opacity(0.92)
+                )
+        }
+    }
+}
+
 /// Transparent AppKit hit-area enabling native window dragging from the overlay header bar.
 struct WindowDragArea: NSViewRepresentable {
     func makeNSView(context: Context) -> DragHandleNSView {

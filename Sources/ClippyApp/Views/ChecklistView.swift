@@ -8,8 +8,10 @@ struct ChecklistView: View {
     @ViewState private var editingText: String = ""
     @ViewState private var confirmingClearAll: Bool = false
     @ViewState private var confirmResetTask: Task<Void, Never>?
+    @Environment(\.colorScheme) private var colorScheme
 
     private var accentColor: Color { coordinator.preferences.theme.accent }
+    private var readableAccent: Color { coordinator.preferences.theme.readableAccent(for: colorScheme) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -78,13 +80,13 @@ struct ChecklistView: View {
                     coordinator.clearCompletedTodos()
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .medium).monospacedDigit())
-                .foregroundStyle(accentColor)
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
+                .foregroundStyle(readableAccent)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 4.5)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(accentColor.opacity(0.12))
+                        .fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.12))
                 )
                 .contentShape(Rectangle())
             }
@@ -169,6 +171,7 @@ private struct ChecklistRowView: View {
     @ViewState private var isHovered = false
     @ViewState private var isCheckboxHovered = false
     @FocusState private var isEditFieldFocused: Bool
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -178,14 +181,14 @@ private struct ChecklistRowView: View {
                         .fill(
                             item.isCompleted
                                 ? accentColor
-                                : Color.primary.opacity(isCheckboxHovered ? 0.12 : 0.01)
+                                : Color.primary.opacity(isCheckboxHovered ? 0.14 : 0.01)
                         )
                         .overlay(
                             Circle()
                                 .strokeBorder(
                                     item.isCompleted
                                         ? accentColor
-                                        : (isCheckboxHovered ? accentColor : Color.secondary.opacity(0.6)),
+                                        : (isCheckboxHovered ? accentColor : Color.primary.opacity(colorScheme == .dark ? 0.42 : 0.34)),
                                     lineWidth: 1.75
                                 )
                         )

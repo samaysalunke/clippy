@@ -5,7 +5,9 @@ import SwiftUI
 struct FocusAndRemindersSection: View {
     let coordinator: WindowCoordinator
 
+    @Environment(\.colorScheme) private var colorScheme
     private var accentColor: Color { coordinator.preferences.theme.accent }
+    private var readableAccent: Color { coordinator.preferences.theme.readableAccent(for: colorScheme) }
 
     private var hasAnyContent: Bool {
         coordinator.focusTimer.isActive
@@ -29,7 +31,7 @@ struct FocusAndRemindersSection: View {
                         ForEach(coordinator.reminderStore.upcoming.prefix(4)) { reminder in
                             ReminderRowView(
                                 item: reminder,
-                                accentColor: accentColor,
+                                accentColor: readableAccent,
                                 onDelete: { coordinator.deleteReminder(reminder.id) }
                             )
                         }
@@ -46,7 +48,7 @@ struct FocusAndRemindersSection: View {
             HStack(spacing: 8) {
                 Image(systemName: timer.isPaused ? "pause.circle.fill" : "timer")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(readableAccent)
 
                 Text(timer.label)
                     .font(.system(size: 13, weight: .semibold))
@@ -57,7 +59,7 @@ struct FocusAndRemindersSection: View {
 
                 Text(timer.formattedRemaining)
                     .font(.system(size: 14, weight: .bold).monospacedDigit())
-                    .foregroundStyle(timer.isPaused ? .secondary : accentColor)
+                    .foregroundStyle(timer.isPaused ? .secondary : readableAccent)
                     .contentTransition(.numericText())
 
                 HStack(spacing: 4) {
@@ -105,7 +107,7 @@ struct FocusAndRemindersSection: View {
         .padding(.vertical, 8)
         .background(
             RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(accentColor.opacity(0.09))
+                .fill(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
         )
     }
 
@@ -113,9 +115,9 @@ struct FocusAndRemindersSection: View {
         HStack(spacing: 8) {
             Image(systemName: "video.fill")
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(accentColor)
+                .foregroundStyle(readableAccent)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(accentColor.opacity(0.14)))
+                .background(Circle().fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.14)))
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(meeting.title)

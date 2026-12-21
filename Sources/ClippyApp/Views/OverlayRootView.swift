@@ -13,6 +13,7 @@ struct OverlayRootView: View {
 
     @Environment(\.colorScheme) private var colorScheme
     private var accentColor: Color { coordinator.preferences.theme.accent }
+    private var readableAccent: Color { coordinator.preferences.theme.readableAccent(for: colorScheme) }
 
     private var hasFocusOrReminders: Bool {
         coordinator.focusTimer.isActive
@@ -79,19 +80,12 @@ struct OverlayRootView: View {
             }
         }
         .frame(width: 384)
-        .background(
-            VisualEffectBackground(
-                material: .hudWindow,
-                blendingMode: .behindWindow,
-                state: .active,
-                cornerRadius: 16
-            )
-        )
+        .background(ClippySurfaceBackground(cornerRadius: 16))
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
                 .strokeBorder(
-                    colorScheme == .dark ? Color.white.opacity(0.16) : Color.black.opacity(0.10),
+                    colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.14),
                     lineWidth: 1
                 )
         )
@@ -156,12 +150,12 @@ struct OverlayRootView: View {
                     } label: {
                         Text("Done")
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(readableAccent)
                             .padding(.horizontal, 9)
                             .padding(.vertical, 4)
                             .background(
                                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(accentColor.opacity(0.13))
+                                    .fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.13))
                             )
                             .contentShape(Rectangle())
                     }
@@ -221,11 +215,11 @@ struct OverlayRootView: View {
         Button(action: action) {
             Image(systemName: systemName)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isActive ? accentColor : .secondary)
+                .foregroundStyle(isActive ? readableAccent : .secondary)
                 .frame(width: 28, height: 28)
                 .background(
                     RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(isActive ? accentColor.opacity(0.14) : .clear)
+                        .fill(isActive ? accentColor.opacity(colorScheme == .dark ? 0.22 : 0.14) : .clear)
                 )
                 .contentShape(Rectangle())
         }
@@ -263,7 +257,7 @@ struct OverlayRootView: View {
             HStack(spacing: 8) {
                 Image(systemName: "arrow.down.circle.fill")
                     .font(.system(size: 13))
-                    .foregroundStyle(accentColor)
+                    .foregroundStyle(readableAccent)
 
                 Text("Clippy v\(update.version.description) available")
                     .font(.system(size: 12, weight: .medium).monospacedDigit())

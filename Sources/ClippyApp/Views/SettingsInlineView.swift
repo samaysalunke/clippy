@@ -14,6 +14,7 @@ struct SettingsInlineView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var theme: ClippyTheme { coordinator.preferences.theme }
+    private var readableAccent: Color { theme.readableAccent(for: colorScheme) }
     private let avatarColumns = [
         GridItem(.flexible(), spacing: 6),
         GridItem(.flexible(), spacing: 6),
@@ -116,15 +117,15 @@ struct SettingsInlineView: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                             .padding(.horizontal, 8)
-                            .foregroundStyle(isSelected ? theme.accent : .primary)
+                            .foregroundStyle(isSelected ? readableAccent : .primary)
                             .background(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(isSelected ? theme.accent.opacity(0.14) : Color.primary.opacity(0.05))
+                                    .fill(isSelected ? theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.14) : Color.primary.opacity(0.06))
                             )
                             .overlay(
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                                     .strokeBorder(
-                                        isSelected ? theme.accent.opacity(0.55) : .clear,
+                                        isSelected ? readableAccent.opacity(0.65) : .clear,
                                         lineWidth: 1.1
                                     )
                             )
@@ -297,8 +298,8 @@ struct SettingsInlineView: View {
                             coordinator.calendarWhispers.refreshNow()
                         }
                         .buttonStyle(.plain)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(theme.accent)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(readableAccent)
                         .contentShape(Rectangle())
                     }
                 }
@@ -483,7 +484,7 @@ struct SettingsInlineView: View {
 
                     Text("Custom photo")
                         .font(.system(size: 12, weight: isCustomActive ? .semibold : .medium))
-                        .foregroundStyle(isCustomActive ? theme.accent : .primary)
+                        .foregroundStyle(isCustomActive ? readableAccent : .primary)
                         .lineLimit(1)
                 }
                 .contentShape(Rectangle())
@@ -526,12 +527,12 @@ struct SettingsInlineView: View {
         .padding(.vertical, 6.5)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(isCustomActive ? theme.accent.opacity(0.14) : Color.primary.opacity(0.05))
+                .fill(isCustomActive ? theme.accent.opacity(colorScheme == .dark ? 0.22 : 0.14) : Color.primary.opacity(0.06))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .strokeBorder(
-                    isCustomActive ? theme.accent.opacity(0.55) : .clear,
+                    isCustomActive ? readableAccent.opacity(0.65) : .clear,
                     lineWidth: 1.1
                 )
         )
@@ -619,7 +620,7 @@ struct SettingsInlineView: View {
 
     private var updateSubtitleColor: Color {
         switch coordinator.updateManager.state {
-        case .available: return theme.accent
+        case .available: return readableAccent
         case .failed: return .orange
         default: return .secondary
         }

@@ -51,6 +51,31 @@ extension ClippyTheme {
         }
     }
 
+    /// High-contrast foreground accent for small text, icons, timestamps, and pills on Clippy's frosted surfaces.
+    func readableAccent(for colorScheme: ColorScheme) -> Color {
+        if colorScheme == .dark {
+            switch self {
+            case .cobalt: return Color(red: 0.44, green: 0.70, blue: 1.00)
+            case .coral: return Color(red: 1.00, green: 0.54, blue: 0.50)
+            case .amber: return Color(red: 1.00, green: 0.74, blue: 0.28)
+            case .mint: return Color(red: 0.28, green: 0.87, blue: 0.67)
+            case .violet: return Color(red: 0.70, green: 0.60, blue: 1.00)
+            case .rose: return Color(red: 1.00, green: 0.48, blue: 0.69)
+            case .graphite: return Color(red: 0.78, green: 0.84, blue: 0.90)
+            }
+        } else {
+            switch self {
+            case .cobalt: return Color(red: 0.11, green: 0.35, blue: 0.78)
+            case .coral: return Color(red: 0.74, green: 0.20, blue: 0.19)
+            case .amber: return Color(red: 0.62, green: 0.35, blue: 0.00)
+            case .mint: return Color(red: 0.05, green: 0.45, blue: 0.32)
+            case .violet: return Color(red: 0.34, green: 0.22, blue: 0.78)
+            case .rose: return Color(red: 0.68, green: 0.15, blue: 0.38)
+            case .graphite: return Color(red: 0.22, green: 0.27, blue: 0.33)
+            }
+        }
+    }
+
     /// Small Retina-crisp circular swatch for AppKit context & menu bar menus.
     func menuSwatchImage(diameter: CGFloat = 11) -> NSImage {
         let color = nsAccent

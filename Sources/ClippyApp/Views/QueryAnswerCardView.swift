@@ -4,7 +4,9 @@ import SwiftUI
 struct QueryAnswerCardView: View {
     let coordinator: WindowCoordinator
 
+    @Environment(\.colorScheme) private var colorScheme
     private var accentColor: Color { coordinator.preferences.theme.accent }
+    private var readableAccent: Color { coordinator.preferences.theme.readableAccent(for: colorScheme) }
 
     var body: some View {
         if let answer = coordinator.activeQueryAnswer {
@@ -66,7 +68,7 @@ struct QueryAnswerCardView: View {
                             HStack(spacing: 8) {
                                 Text(row.timeLabel)
                                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(accentColor)
+                                    .foregroundStyle(readableAccent)
                                     .frame(minWidth: 56, alignment: .leading)
 
                                 Text(row.title)
@@ -124,10 +126,10 @@ struct QueryAnswerCardView: View {
                             }
                             .buttonStyle(.plain)
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(accentColor)
+                            .foregroundStyle(readableAccent)
                             .padding(.horizontal, 8)
                             .padding(.vertical, 3.5)
-                            .background(Capsule().fill(accentColor.opacity(0.12)))
+                            .background(Capsule().fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.12)))
                             .contentShape(Capsule())
                         }
                         Spacer(minLength: 0)
@@ -145,11 +147,11 @@ struct QueryAnswerCardView: View {
             .padding(.vertical, 10)
             .background(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .fill(accentColor.opacity(0.08))
+                    .fill(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08))
             )
             .overlay(
                 RoundedRectangle(cornerRadius: 11, style: .continuous)
-                    .strokeBorder(accentColor.opacity(0.26), lineWidth: 1)
+                    .strokeBorder(readableAccent.opacity(0.32), lineWidth: 1)
             )
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
@@ -167,11 +169,11 @@ struct QueryAnswerCardView: View {
 
         return ZStack {
             Circle()
-                .fill(accentColor.opacity(0.16))
+                .fill(accentColor.opacity(colorScheme == .dark ? 0.24 : 0.16))
                 .frame(width: 26, height: 26)
             Image(systemName: name)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(accentColor)
+                .foregroundStyle(readableAccent)
         }
     }
 }

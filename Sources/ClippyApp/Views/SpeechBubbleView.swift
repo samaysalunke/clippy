@@ -15,6 +15,7 @@ struct SpeechBubbleView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     private var theme: ClippyTheme { coordinator.preferences.theme }
+    private var readableAccent: Color { theme.readableAccent(for: colorScheme) }
 
     var body: some View {
         if let payload = coordinator.activeBubble {
@@ -57,19 +58,12 @@ struct SpeechBubbleView: View {
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
                 .frame(width: 292)
-                .background(
-                    VisualEffectBackground(
-                        material: .hudWindow,
-                        blendingMode: .behindWindow,
-                        state: .active,
-                        cornerRadius: 14
-                    )
-                )
+                .background(ClippySurfaceBackground(cornerRadius: 14))
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14, style: .continuous)
                         .strokeBorder(
-                            theme.accent.opacity(isUrgentPayload(payload) ? 0.72 : 0.45),
+                            readableAccent.opacity(isUrgentPayload(payload) ? 0.78 : 0.45),
                             lineWidth: isUrgentPayload(payload) ? 1.5 : 1.2
                         )
                 )
@@ -77,7 +71,11 @@ struct SpeechBubbleView: View {
                 // Classic Clippy speech-bubble pointer when floating badge is visible
                 if coordinator.preferences.isCompanionVisible {
                     BubbleTailTriangle()
-                        .fill(colorScheme == .dark ? Color(white: 0.16) : Color(white: 0.94))
+                        .fill(
+                            colorScheme == .dark
+                                ? Color(red: 0.105, green: 0.115, blue: 0.140)
+                                : Color(red: 0.985, green: 0.988, blue: 0.994)
+                        )
                         .frame(width: 14, height: 7)
                         .padding(.trailing, 24)
                 }
@@ -108,11 +106,11 @@ struct SpeechBubbleView: View {
 
         return ZStack {
             Circle()
-                .fill(theme.accent.opacity(isUrgentPayload(payload) ? 0.22 : 0.16))
+                .fill(theme.accent.opacity(isUrgentPayload(payload) ? 0.26 : 0.20))
                 .frame(width: 30, height: 30)
             Image(systemName: iconName)
                 .font(.system(size: 13.5, weight: .semibold))
-                .foregroundStyle(theme.accent)
+                .foregroundStyle(readableAccent)
         }
     }
 

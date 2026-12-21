@@ -409,9 +409,9 @@ struct CompanionBadgeView: View {
             if showSleepyHint {
                 Text("z")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
-                    .foregroundStyle(theme.accent.opacity(colorScheme == .dark ? 0.85 : 0.75))
+                    .foregroundStyle(theme.readableAccent(for: colorScheme))
                     .offset(x: 20, y: sleepyDrift ? -39 : -35)
-                    .opacity(sleepyDrift ? 0.82 : 0.38)
+                    .opacity(sleepyDrift ? 0.88 : 0.42)
                     .transition(.opacity)
                     .allowsHitTesting(false)
             }
@@ -434,23 +434,18 @@ struct CompanionBadgeView: View {
             // Main 62x62 floating pill + live circular Focus Timer progress ring
             ZStack(alignment: .topTrailing) {
                 ZStack {
-                    VisualEffectBackground(
-                        material: .hudWindow,
-                        blendingMode: .behindWindow,
-                        state: .active,
-                        cornerRadius: 31
-                    )
-                    .frame(width: 62, height: 62)
-                    .clipShape(Circle())
-                    .overlay(
-                        Circle()
-                            .strokeBorder(
-                                coordinator.isOverlayVisible
-                                    ? theme.accent.opacity(0.75)
-                                    : (colorScheme == .dark ? theme.accent.opacity(0.30) : theme.accent.opacity(0.24)),
-                                lineWidth: coordinator.isOverlayVisible ? 1.8 : 1.2
-                            )
-                    )
+                    ClippySurfaceBackground(cornerRadius: 31)
+                        .frame(width: 62, height: 62)
+                        .clipShape(Circle())
+                        .overlay(
+                            Circle()
+                                .strokeBorder(
+                                    coordinator.isOverlayVisible
+                                        ? theme.readableAccent(for: colorScheme).opacity(0.85)
+                                        : (colorScheme == .dark ? Color.white.opacity(0.22) : theme.accent.opacity(0.32)),
+                                    lineWidth: coordinator.isOverlayVisible ? 1.8 : 1.2
+                                )
+                        )
 
                     // Live Focus Timer progress ring around the avatar
                     if let timer = coordinator.focusTimer.snapshot, timer.isActive {
