@@ -7,6 +7,7 @@ public enum ClippyBubblePayload: Equatable, Sendable {
     case reminderDue(ReminderItem)
     case meetingWhisper(UpcomingMeeting, stage: MeetingWhisperStage)
     case dailyWrapUp(tasksCompleted: Int, focusSeconds: TimeInterval)
+    case morningKickoff(title: String, detail: String)
 }
 
 struct SpeechBubbleView: View {
@@ -102,6 +103,7 @@ struct SpeechBubbleView: View {
             case .startingNow: meeting.joinURL != nil ? "video.fill" : "calendar.circle.fill"
             }
         case .dailyWrapUp: "sparkles"
+        case .morningKickoff: "sun.max.fill"
         }
 
         return ZStack {
@@ -124,6 +126,8 @@ struct SpeechBubbleView: View {
             return meeting.title
         case .dailyWrapUp:
             return "Nice work today!"
+        case .morningKickoff(let title, _):
+            return title
         }
     }
 
@@ -140,6 +144,8 @@ struct SpeechBubbleView: View {
                 tasksCompleted: tasksCompleted,
                 focusSeconds: focusSeconds
             )
+        case .morningKickoff(_, let detail):
+            return detail
         }
     }
 
@@ -178,15 +184,15 @@ struct SpeechBubbleView: View {
                     bubblePrimaryButton("Join meeting", systemImage: "video.fill") {
                         coordinator.joinMeeting(meeting)
                     }
-                    bubbleSecondaryButton("Dismiss") {
-                        coordinator.dismissBubble()
+                    bubbleSecondaryButton("Follow-up", systemImage: "plus.circle") {
+                        coordinator.addMeetingFollowUp(meeting)
                     }
                 } else {
                     bubblePrimaryButton("Got it") {
                         coordinator.dismissBubble()
                     }
-                    bubbleSecondaryButton("Mute event") {
-                        coordinator.muteMeetingReminders(meeting.id)
+                    bubbleSecondaryButton("Follow-up", systemImage: "plus.circle") {
+                        coordinator.addMeetingFollowUp(meeting)
                     }
                 }
 
@@ -195,18 +201,29 @@ struct SpeechBubbleView: View {
                     bubblePrimaryButton("Join now", systemImage: "video.fill") {
                         coordinator.joinMeeting(meeting)
                     }
-                    bubbleSecondaryButton("Dismiss") {
-                        coordinator.dismissBubble()
+                    bubbleSecondaryButton("Follow-up", systemImage: "plus.circle") {
+                        coordinator.addMeetingFollowUp(meeting)
                     }
                 } else {
                     bubblePrimaryButton("Got it") {
                         coordinator.dismissBubble()
+                    }
+                    bubbleSecondaryButton("Follow-up", systemImage: "plus.circle") {
+                        coordinator.addMeetingFollowUp(meeting)
                     }
                 }
             }
 
         case .dailyWrapUp:
             bubblePrimaryButton("Done") {
+                coordinator.dismissBubble()
+            }
+
+        case .morningKickoff:
+            bubblePrimaryButton("Open Clippy") {
+                coordinator.openFromMorningKickoff()
+            }
+            bubbleSecondaryButton("Got it") {
                 coordinator.dismissBubble()
             }
         }
@@ -236,15 +253,25 @@ struct SpeechBubbleView: View {
         .buttonStyle(.plain)
     }
 
-    private func bubbleSecondaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+    private func bubbleSecondaryButton(
+        _ title: String,
+        systemImage: String? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
-            Text(title)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.primary)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.09)))
-                .contentShape(Rectangle())
+            HStack(spacing: 4) {
+                if let systemImage {
+                    Image(systemName: systemImage)
+                        .font(.system(size: 11, weight: .medium))
+                }
+                Text(title)
+                    .font(.system(size: 12, weight: .medium))
+            }
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.primary.opacity(0.09)))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

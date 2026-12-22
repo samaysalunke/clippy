@@ -74,6 +74,13 @@ public final class AppPreferences {
         static let dailyWrapUpEnabled = "clippy.dailyWrapUpEnabled"
         static let dailyWrapUpHour = "clippy.dailyWrapUpHour"
         static let lastWrapUpDateKey = "clippy.lastWrapUpDateKey"
+        static let morningKickoffEnabled = "clippy.morningKickoffEnabled"
+        static let morningKickoffHour = "clippy.morningKickoffHour"
+        static let lastMorningKickoffDateKey = "clippy.lastMorningKickoffDateKey"
+        static let aiModeEnabled = "clippy.aiModeEnabled"
+        static let aiProviderRawValue = "clippy.aiProviderRawValue"
+        static let aiModelName = "clippy.aiModelName"
+        static let aiCustomBaseURL = "clippy.aiCustomBaseURL"
     }
 
     private let defaults: UserDefaults
@@ -194,6 +201,41 @@ public final class AppPreferences {
         didSet { defaults.set(lastWrapUpDateKey, forKey: Keys.lastWrapUpDateKey) }
     }
 
+    public var morningKickoffEnabled: Bool {
+        didSet { defaults.set(morningKickoffEnabled, forKey: Keys.morningKickoffEnabled) }
+    }
+
+    public var morningKickoffHour: Int {
+        didSet {
+            let clamped = min(max(morningKickoffHour, 6), 11)
+            if clamped != morningKickoffHour {
+                morningKickoffHour = clamped
+                return
+            }
+            defaults.set(clamped, forKey: Keys.morningKickoffHour)
+        }
+    }
+
+    public var lastMorningKickoffDateKey: String {
+        didSet { defaults.set(lastMorningKickoffDateKey, forKey: Keys.lastMorningKickoffDateKey) }
+    }
+
+    public var aiModeEnabled: Bool {
+        didSet { defaults.set(aiModeEnabled, forKey: Keys.aiModeEnabled) }
+    }
+
+    public var aiProviderRawValue: String {
+        didSet { defaults.set(aiProviderRawValue, forKey: Keys.aiProviderRawValue) }
+    }
+
+    public var aiModelName: String {
+        didSet { defaults.set(aiModelName, forKey: Keys.aiModelName) }
+    }
+
+    public var aiCustomBaseURL: String {
+        didSet { defaults.set(aiCustomBaseURL, forKey: Keys.aiCustomBaseURL) }
+    }
+
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
 
@@ -300,5 +342,26 @@ public final class AppPreferences {
         self.dailyWrapUpHour = (12...23).contains(storedWrapUpHour) ? storedWrapUpHour : 18
 
         self.lastWrapUpDateKey = defaults.string(forKey: Keys.lastWrapUpDateKey) ?? ""
+
+        if defaults.object(forKey: Keys.morningKickoffEnabled) != nil {
+            self.morningKickoffEnabled = defaults.bool(forKey: Keys.morningKickoffEnabled)
+        } else {
+            self.morningKickoffEnabled = true
+        }
+
+        let storedMorningHour = defaults.integer(forKey: Keys.morningKickoffHour)
+        self.morningKickoffHour = (6...11).contains(storedMorningHour) ? storedMorningHour : 9
+
+        self.lastMorningKickoffDateKey = defaults.string(forKey: Keys.lastMorningKickoffDateKey) ?? ""
+
+        if defaults.object(forKey: Keys.aiModeEnabled) != nil {
+            self.aiModeEnabled = defaults.bool(forKey: Keys.aiModeEnabled)
+        } else {
+            self.aiModeEnabled = false
+        }
+
+        self.aiProviderRawValue = defaults.string(forKey: Keys.aiProviderRawValue) ?? "gemini"
+        self.aiModelName = defaults.string(forKey: Keys.aiModelName) ?? ""
+        self.aiCustomBaseURL = defaults.string(forKey: Keys.aiCustomBaseURL) ?? "http://localhost:11434"
     }
 }

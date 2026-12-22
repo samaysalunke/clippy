@@ -42,6 +42,11 @@ public struct ClippyQueryAnswer: Equatable, Sendable {
     public let footnote: String?
     public let needsCalendarPermission: Bool
     public let suggestions: [String]
+    public let suggestedTasks: [String]
+    public let copyableText: String?
+    public let isLoading: Bool
+    public let isAIResponse: Bool
+    public let needsAISetup: Bool
 
     public init(
         queryText: String,
@@ -52,7 +57,12 @@ public struct ClippyQueryAnswer: Equatable, Sendable {
         meetingRows: [ClippyQueryMeetingRow] = [],
         footnote: String? = nil,
         needsCalendarPermission: Bool = false,
-        suggestions: [String] = []
+        suggestions: [String] = [],
+        suggestedTasks: [String] = [],
+        copyableText: String? = nil,
+        isLoading: Bool = false,
+        isAIResponse: Bool = false,
+        needsAISetup: Bool = false
     ) {
         self.queryText = queryText
         self.icon = icon
@@ -63,6 +73,11 @@ public struct ClippyQueryAnswer: Equatable, Sendable {
         self.footnote = footnote
         self.needsCalendarPermission = needsCalendarPermission
         self.suggestions = suggestions
+        self.suggestedTasks = suggestedTasks
+        self.copyableText = copyableText
+        self.isLoading = isLoading
+        self.isAIResponse = isAIResponse
+        self.needsAISetup = needsAISetup
     }
 }
 

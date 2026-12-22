@@ -507,7 +507,7 @@ struct CompanionBadgeView: View {
                 }
             }
 
-            // Live Focus Timer countdown pill below badge
+            // Live Focus Timer countdown pill or imminent meeting pill below badge
             if let timer = coordinator.focusTimer.snapshot, timer.isActive {
                 Text(timer.isPaused ? "⏸ \(timer.formattedRemaining)" : timer.formattedRemaining)
                     .font(.system(size: 10.5, weight: .bold).monospacedDigit())
@@ -524,6 +524,28 @@ struct CompanionBadgeView: View {
                     )
                     .offset(y: 35)
                     .transition(.opacity.combined(with: .scale(scale: 0.85)))
+            } else if let pill = MeetingFlowFormatter.nextMeetingPill(for: coordinator.calendarWhispers.imminentMeeting) {
+                HStack(spacing: 3) {
+                    Image(systemName: pill.meeting.joinURL != nil ? "video.fill" : "calendar")
+                        .font(.system(size: 8.5, weight: .bold))
+                    Text(pill.badgeText)
+                        .font(.system(size: 10, weight: .bold).monospacedDigit())
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.white)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(
+                    Capsule()
+                        .fill(theme.accent)
+                )
+                .overlay(
+                    Capsule()
+                        .strokeBorder(colorScheme == .dark ? Color.black.opacity(0.45) : .white.opacity(0.9), lineWidth: 1.2)
+                )
+                .fixedSize()
+                .offset(y: 35)
+                .transition(.opacity.combined(with: .scale(scale: 0.85)))
             }
         }
         .frame(width: 96, height: 102)

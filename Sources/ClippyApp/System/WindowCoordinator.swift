@@ -10,6 +10,13 @@ public enum OverlayMode: Equatable, Sendable {
     case settings
 }
 
+public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
+    case appearance = "Appearance"
+    case general = "General"
+    case ai = "AI"
+    public var id: String { rawValue }
+}
+
 public enum CompanionReaction: Equatable, Sendable {
     case none
     case added(Int)
@@ -36,9 +43,11 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public let focusTimer: FocusTimerEngine
     public let calendarWhispers: CalendarWhisperManager
     public let notifications: NotificationManager
+    public let aiClient: AIClient
 
     public private(set) var isOverlayVisible: Bool = false
     public var overlayMode: OverlayMode = .main
+    public var selectedSettingsTab: SettingsTab = .appearance
     /// Preserved across tab switches and accidental dismissals; cleared only on submit or explicit clear.
     public var draftText: String = ""
     public private(set) var focusRequestToken: Int = 0
@@ -69,6 +78,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     private var reactionClearTask: Task<Void, Never>?
     private var reminderPollTask: Task<Void, Never>?
     private var dailyWrapUpTask: Task<Void, Never>?
+    private var aiQueryTask: Task<Void, Never>?
     private var screenObserver: NSObjectProtocol?
     private var distributedSummonObserver: NSObjectProtocol?
 
@@ -86,7 +96,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         updateManager: UpdateManager,
         focusTimer: FocusTimerEngine,
         calendarWhispers: CalendarWhisperManager,
-        notifications: NotificationManager
+        notifications: NotificationManager,
+        aiClient: AIClient
     ) {
         self.store = store
         self.reminderStore = reminderStore
@@ -99,6 +110,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         self.focusTimer = focusTimer
         self.calendarWhispers = calendarWhispers
         self.notifications = notifications
+        self.aiClient = aiClient
         super.init()
     }
 
@@ -127,6 +139,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         reactionClearTask?.cancel()
         reminderPollTask?.cancel()
         dailyWrapUpTask?.cancel()
+        aiQueryTask?.cancel()
         focusTimer.stop()
         calendarWhispers.stop()
         updateManager.stopBackgroundChecks()
@@ -164,6 +177,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         // Keep speech bubble out of the way while the main overlay is open
         bubblePanel?.orderOut(nil)
 
+        store.resetDailyHabitsIfNeeded()
         store.sortCompletedToBottom()
         overlayMode = mode
         isEditingTask = false
@@ -212,6 +226,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
         isEditingTask = false
         isOverlayVisible = false
+        aiQueryTask?.cancel()
         activeQueryAnswer = nil
         lastDismissTimestamp = CFAbsoluteTimeGetCurrent()
 
@@ -423,9 +438,84 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         dismissBubble()
     }
 
+    public func addMeetingFollowUp(_ meeting: UpcomingMeeting) {
+        let text = MeetingFlowFormatter.followUpTaskText(for: meeting)
+        if store.addItem(text) != nil {
+            triggerReaction(.added(1))
+            onStatusBarNeedsRefresh?()
+        }
+        dismissBubble()
+        scheduleOverlaySizeSync()
+    }
+
+    public func openFromMorningKickoff() {
+        dismissBubble()
+        showOverlay(mode: .main)
+    }
+
+    public func previewMorningKickoff() {
+        let todayMeetings = calendarWhispers.fetchTodayMeetings()
+        let content = MeetingFlowFormatter.buildMorningKickoff(
+            todayMeetings: todayMeetings,
+            openTasksCount: store.openCount
+        ) ?? MorningKickoffContent(
+            title: "Good morning!",
+            detail: "3 meetings today (first: Design Sync at 10:30 AM) · 4 open tasks"
+        )
+        if isOverlayVisible {
+            dismissOverlay(restoreFocus: false)
+        }
+        notifications.playChime(.dailyWrapUp)
+        showBubble(.morningKickoff(title: content.title, detail: content.detail))
+    }
+
     public func runQuery(_ question: String) {
+        aiQueryTask?.cancel()
         let now = Date()
         dailyStats.resetIfNeeded(now: now)
+
+        // Route explicit AI commands or general questions to AI Mode when opted in
+        if preferences.aiModeEnabled {
+            let localKind = ClippyQueryEngine.classify(question, now: now)
+            let aiKind = AIRequestKind.parse(question)
+            let shouldUseAI: Bool = switch aiKind {
+            case .breakDown, .polish, .summarize, .extractTasks:
+                true
+            case .ask:
+                localKind == .help
+            }
+
+            if shouldUseAI {
+                let clipboardText: String? = aiKind.usesClipboardWhenInlineTextMissing
+                    ? NSPasteboard.general.string(forType: .string)
+                    : nil
+
+                activeQueryAnswer = ClippyQueryAnswer(
+                    queryText: question,
+                    icon: .spark,
+                    title: "Thinking…",
+                    detail: "\(aiClient.activeProvider.displayName) · \(aiKind.previewLabel)",
+                    isLoading: true,
+                    isAIResponse: true
+                )
+                draftText = ""
+                requestInputFocus()
+                scheduleOverlaySizeSync()
+
+                aiQueryTask = Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    let response = await self.aiClient.answer(
+                        question: question,
+                        clipboardText: clipboardText
+                    )
+                    guard !Task.isCancelled else { return }
+                    self.activeQueryAnswer = response
+                    self.scheduleOverlaySizeSync()
+                }
+                return
+            }
+        }
+
         let needsCalendar = ClippyQueryEngine.requiresCalendar(for: question, now: now)
         let authorized = calendarWhispers.hasCalendarAccess
         let meetings = (needsCalendar && authorized)
@@ -447,8 +537,31 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     }
 
     public func dismissQueryAnswer() {
+        aiQueryTask?.cancel()
         activeQueryAnswer = nil
         scheduleOverlaySizeSync()
+    }
+
+    public func addSuggestedTasks(_ tasks: [String]) {
+        var addedCount = 0
+        for task in tasks {
+            if store.addItem(task) != nil {
+                addedCount += 1
+            }
+        }
+        guard addedCount > 0 else { return }
+        triggerReaction(.added(addedCount))
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func openAISettings() {
+        selectedSettingsTab = .ai
+        if isOverlayVisible {
+            switchOverlayMode(to: .settings)
+        } else {
+            showOverlay(mode: .settings)
+        }
     }
 
     public func enableCalendarAndRetryQuery() {
@@ -500,6 +613,35 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         store.clearAll()
         onStatusBarNeedsRefresh?()
         scheduleOverlaySizeSync()
+    }
+
+    public func toggleTodoStar(_ id: UUID) {
+        store.toggleStar(id)
+        scheduleOverlaySizeSync()
+    }
+
+    public func toggleTodoDailyHabit(_ id: UUID) {
+        store.toggleDailyHabit(id)
+        scheduleOverlaySizeSync()
+    }
+
+    public func moveTodo(fromId: UUID, toId: UUID) {
+        store.move(fromId: fromId, toId: toId)
+    }
+
+    public func undoTodoChange() {
+        guard store.undo() else { return }
+        onStatusBarNeedsRefresh?()
+        scheduleOverlaySizeSync()
+    }
+
+    public func startFocusOnTodo(_ item: TodoItem) {
+        startFocusTimer(duration: 25 * 60, label: item.text)
+    }
+
+    public func remindTodo(_ item: TodoItem, inMinutes minutes: Int) {
+        let fireDate = Date().addingTimeInterval(TimeInterval(max(1, minutes) * 60))
+        scheduleReminder(text: item.text, fireDate: fireDate)
     }
 
     // MARK: - Companion & Preferences
@@ -739,6 +881,10 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             }
             self.scheduleOverlaySizeSync()
         }
+        calendarWhispers.onStateChanged = { [weak self] in
+            self?.onStatusBarNeedsRefresh?()
+            self?.scheduleOverlaySizeSync()
+        }
         calendarWhispers.startIfEnabled()
 
         reminderPollTask?.cancel()
@@ -767,8 +913,35 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(60))
                 guard !Task.isCancelled, let self else { break }
+                self.store.resetDailyHabitsIfNeeded()
+                self.checkMorningKickoff()
                 self.checkDailyWrapUp()
             }
+        }
+    }
+
+    private func checkMorningKickoff(now: Date = Date()) {
+        dailyStats.resetIfNeeded(now: now)
+        guard preferences.morningKickoffEnabled else { return }
+        let hour = Calendar.current.component(.hour, from: now)
+        guard hour >= preferences.morningKickoffHour && hour < 12 else { return }
+        guard preferences.lastMorningKickoffDateKey != dailyStats.todayKey else { return }
+        guard !isOverlayVisible, activeBubble == nil else { return }
+
+        let todayMeetings = calendarWhispers.fetchTodayMeetings(now: now)
+        guard let content = MeetingFlowFormatter.buildMorningKickoff(
+            todayMeetings: todayMeetings,
+            openTasksCount: store.openCount,
+            now: now
+        ) else {
+            return
+        }
+
+        preferences.lastMorningKickoffDateKey = dailyStats.todayKey
+        notifications.playChime(.dailyWrapUp)
+        showBubble(.morningKickoff(title: content.title, detail: content.detail))
+        if !preferences.isCompanionVisible {
+            notifications.postSystemNotification(title: content.title, body: content.detail)
         }
     }
 
@@ -863,6 +1036,12 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         case ",":
             switchOverlayMode(to: overlayMode == .settings ? .main : .settings)
             return true
+        case "z":
+            if overlayMode == .main && !isEditingTask && draftText.isEmpty && store.canUndo {
+                undoTodoChange()
+                return true
+            }
+            return false
         default:
             return false
         }

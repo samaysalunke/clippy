@@ -72,6 +72,36 @@ struct OverlayRootView: View {
                             Divider()
                                 .opacity(0.45)
                             ChecklistView(coordinator: coordinator)
+                        } else if coordinator.store.canUndo {
+                            Divider()
+                                .opacity(0.45)
+                            HStack(spacing: 8) {
+                                Text(coordinator.store.lastUndoActionLabel ?? "Tasks cleared")
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(.secondary)
+                                Spacer(minLength: 4)
+                                Button {
+                                    coordinator.undoTodoChange()
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "arrow.uturn.backward")
+                                            .font(.system(size: 10.5, weight: .semibold))
+                                        Text("Undo")
+                                            .font(.system(size: 12, weight: .semibold))
+                                    }
+                                    .foregroundStyle(readableAccent)
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 4)
+                                    .background(
+                                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                            .fill(accentColor.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                                    )
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
                         }
                     }
                 case .settings:

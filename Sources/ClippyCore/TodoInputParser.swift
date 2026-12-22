@@ -1,6 +1,16 @@
 import Foundation
 
 public enum TodoInputParser {
+    public struct ParsedTaskDraft: Equatable, Sendable {
+        public let text: String
+        public let isStarred: Bool
+
+        public init(text: String, isStarred: Bool = false) {
+            self.text = text
+            self.isStarred = isStarred
+        }
+    }
+
     /// Splits single-line or multi-line input into clean task strings.
     /// Strips common bullet, checkbox, and numbered-list prefixes while preserving commas inside tasks.
     public static func parse(_ rawInput: String) -> [String] {
@@ -11,6 +21,20 @@ public enum TodoInputParser {
         return normalized
             .components(separatedBy: "\n")
             .compactMap { cleanLine($0) }
+    }
+
+    /// Splits raw input into task drafts, recognizing a leading `!` marker (e.g. `!Ship roadmap`)
+    /// as a priority/starred task while ignoring bare `!` or repeated `!!!`.
+    public static func parseDrafts(_ rawInput: String) -> [ParsedTaskDraft] {
+        parse(rawInput).map { cleaned in
+            if cleaned.hasPrefix("!"), !cleaned.hasPrefix("!!") {
+                let remainder = cleaned.dropFirst().trimmingCharacters(in: .whitespaces)
+                if !remainder.isEmpty {
+                    return ParsedTaskDraft(text: remainder, isStarred: true)
+                }
+            }
+            return ParsedTaskDraft(text: cleaned, isStarred: false)
+        }
     }
 
     private static func cleanLine(_ line: String) -> String? {

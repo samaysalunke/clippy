@@ -223,11 +223,14 @@ struct QuickAddView: View {
 
         case .query(let question):
             if question.isEmpty {
+                let quickPills = coordinator.preferences.aiModeEnabled
+                    ? ["next meeting", "today", "tasks", "polish"]
+                    : ClippyQueryEngine.quickSuggestions
                 HStack(spacing: 5) {
-                    Image(systemName: "questionmark.circle.fill")
+                    Image(systemName: coordinator.preferences.aiModeEnabled ? "sparkles" : "questionmark.circle.fill")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(readableAccent)
-                    ForEach(ClippyQueryEngine.quickSuggestions, id: \.self) { suggestion in
+                    ForEach(quickPills, id: \.self) { suggestion in
                         Button(suggestion) {
                             coordinator.runQuery(suggestion)
                         }
@@ -248,11 +251,12 @@ struct QuickAddView: View {
                         .fill(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.08))
                 )
             } else {
+                let chipInfo = queryPreviewInfo(for: question)
                 HStack(spacing: 6) {
-                    Image(systemName: "questionmark.circle.fill")
+                    Image(systemName: chipInfo.icon)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(readableAccent)
-                    Text("Ask · \(ClippyQueryEngine.previewLabel(for: question))")
+                    Text(chipInfo.label)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
@@ -276,6 +280,22 @@ struct QuickAddView: View {
         case .tasks:
             EmptyView()
         }
+    }
+
+    private func queryPreviewInfo(for question: String) -> (icon: String, label: String) {
+        if coordinator.preferences.aiModeEnabled {
+            let aiKind = AIRequestKind.parse(question)
+            let localKind = ClippyQueryEngine.classify(question)
+            switch aiKind {
+            case .breakDown, .polish, .summarize, .extractTasks:
+                return ("sparkles", "AI · \(aiKind.previewLabel)")
+            case .ask:
+                if localKind == .help {
+                    return ("sparkles", "AI · \(aiKind.previewLabel)")
+                }
+            }
+        }
+        return ("questionmark.circle.fill", "Ask · \(ClippyQueryEngine.previewLabel(for: question))")
     }
 
     private var enterActionLegend: String {

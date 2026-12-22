@@ -131,17 +131,31 @@ struct FocusAndRemindersSection: View {
 
             Spacer(minLength: 4)
 
-            if meeting.joinURL != nil {
-                Button("Join") {
-                    coordinator.joinMeeting(meeting)
+            HStack(spacing: 6) {
+                Button {
+                    coordinator.addMeetingFollowUp(meeting)
+                } label: {
+                    Image(systemName: "plus.circle")
+                        .font(.system(size: 13.5, weight: .medium))
+                        .foregroundStyle(readableAccent)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(accentColor))
-                .contentShape(Rectangle())
+                .help("Add follow-up task")
+
+                if meeting.joinURL != nil {
+                    Button("Join") {
+                        coordinator.joinMeeting(meeting)
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Capsule().fill(accentColor))
+                    .contentShape(Rectangle())
+                }
             }
         }
         .padding(.horizontal, 10)

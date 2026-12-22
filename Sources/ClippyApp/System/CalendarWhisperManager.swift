@@ -8,12 +8,14 @@ import Observation
 @Observable
 public final class CalendarWhisperManager {
     public private(set) var nextMeeting: UpcomingMeeting?
+    public private(set) var imminentMeeting: UpcomingMeeting?
     public private(set) var nextMeeting24h: UpcomingMeeting?
     public private(set) var calendarCount: Int = 0
     public private(set) var statusMessage: String?
     public private(set) var isAuthorized: Bool = false
 
     public var onMeetingWhisper: (@MainActor (MeetingWhisperTrigger) -> Void)?
+    public var onStateChanged: (@MainActor () -> Void)?
 
     private var eventStore = EKEventStore()
     private let preferences: AppPreferences
@@ -69,8 +71,28 @@ public final class CalendarWhisperManager {
             self.storeChangedObserver = nil
         }
         nextMeeting = nil
+        imminentMeeting = nil
         nextMeeting24h = nil
         calendarCount = 0
+        onStateChanged?()
+    }
+
+    public func fetchTodayMeetings(now: Date = Date()) -> [UpcomingMeeting] {
+        refreshAuthorizationState()
+        guard hasCalendarAccess else { return [] }
+
+        if calendarCount == 0 {
+            eventStore = EKEventStore()
+        }
+        eventStore.refreshSourcesIfNecessary()
+        let calendars = eventStore.calendars(for: .event)
+        calendarCount = calendars.count
+
+        let calendar = Calendar.current
+        let startOfDay = calendar.startOfDay(for: now)
+        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay)
+            ?? now.addingTimeInterval(24 * 60 * 60)
+        return loadMeetings(from: startOfDay, to: endOfDay, now: now, calendars: calendars)
     }
 
     public func fetchUpcomingMeetings(daysAhead: Int = 14) -> [UpcomingMeeting] {
@@ -98,7 +120,9 @@ public final class CalendarWhisperManager {
         refreshAuthorizationState()
         guard preferences.calendarWhispersEnabled, isAuthorized else {
             nextMeeting = nil
+            imminentMeeting = nil
             nextMeeting24h = nil
+            onStateChanged?()
             return
         }
 
@@ -125,6 +149,10 @@ public final class CalendarWhisperManager {
             nextMeeting = nil
         }
 
+        imminentMeeting = mapped.first(where: {
+            MeetingFlowFormatter.nextMeetingPill(for: $0, at: now) != nil
+        })
+
         tracker.pruneIfNeeded(keeping: Set(mapped.map(\.id)))
 
         // Evaluate all upcoming events across enabled stages (30m -> 5m -> At start)
@@ -135,6 +163,8 @@ public final class CalendarWhisperManager {
         ) {
             onMeetingWhisper?(trigger)
         }
+
+        onStateChanged?()
     }
 
     private func loadMeetings(

@@ -23,11 +23,15 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         if let timer = coordinator.focusTimer.snapshot, timer.isActive {
             let prefix = timer.isPaused ? " ⏸ " : " "
             button.title = "\(prefix)\(timer.formattedRemaining)"
+            button.toolTip = "Clippy (\(coordinator.preferences.hotKey.displayString))"
+        } else if let pill = MeetingFlowFormatter.nextMeetingPill(for: coordinator.calendarWhispers.imminentMeeting) {
+            button.title = " ·\(pill.menuBarText)"
+            button.toolTip = "Clippy · \(pill.meeting.title) (\(pill.meeting.overlaySubtitle()))"
         } else {
             let openCount = coordinator.store.openCount
             button.title = openCount > 0 ? " \(openCount)" : ""
+            button.toolTip = "Clippy (\(coordinator.preferences.hotKey.displayString))"
         }
-        button.toolTip = "Clippy (\(coordinator.preferences.hotKey.displayString))"
     }
 
     private func configureButton() {
@@ -58,6 +62,30 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         )
         openItem.target = self
         menu.addItem(openItem)
+
+        if let meeting = coordinator.calendarWhispers.nextMeeting {
+            menu.addItem(.separator())
+
+            if meeting.joinURL != nil {
+                let joinItem = NSMenuItem(
+                    title: "Join \(meeting.title) (\(meeting.overlaySubtitle()))",
+                    action: #selector(handleJoinNextMeeting),
+                    keyEquivalent: ""
+                )
+                joinItem.target = self
+                menu.addItem(joinItem)
+            }
+
+            let followUpItem = NSMenuItem(
+                title: "Add follow-up for \(meeting.title)",
+                action: #selector(handleAddNextMeetingFollowUp),
+                keyEquivalent: ""
+            )
+            followUpItem.target = self
+            menu.addItem(followUpItem)
+
+            menu.addItem(.separator())
+        }
 
         if let timer = coordinator.focusTimer.snapshot, timer.isActive {
             let pauseTitle = timer.isPaused
@@ -189,6 +217,16 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     @objc private func handleOpenMain() {
         coordinator.toggleOverlay(preferredMode: .main, ignoreDebounce: true, switchIfVisible: true)
+    }
+
+    @objc private func handleJoinNextMeeting() {
+        guard let meeting = coordinator.calendarWhispers.nextMeeting else { return }
+        coordinator.joinMeeting(meeting)
+    }
+
+    @objc private func handleAddNextMeetingFollowUp() {
+        guard let meeting = coordinator.calendarWhispers.nextMeeting else { return }
+        coordinator.addMeetingFollowUp(meeting)
     }
 
     @objc private func handleQuickFocus25() {

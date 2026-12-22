@@ -26,6 +26,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         let focusTimer = FocusTimerEngine()
         let calendarWhispers = CalendarWhisperManager(preferences: preferences)
         let notifications = NotificationManager(preferences: preferences)
+        let aiClient = AIClient(preferences: preferences)
 
         let coordinator = WindowCoordinator(
             store: store,
@@ -38,7 +39,8 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             updateManager: updateManager,
             focusTimer: focusTimer,
             calendarWhispers: calendarWhispers,
-            notifications: notifications
+            notifications: notifications,
+            aiClient: aiClient
         )
         let menuBar = MenuBarController(coordinator: coordinator)
         coordinator.onStatusBarNeedsRefresh = { [weak menuBar] in

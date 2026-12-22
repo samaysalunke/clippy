@@ -4,11 +4,17 @@ import Observation
 @MainActor
 @Observable
 public final class TodoStore {
+    private struct UndoEntry {
+        let items: [TodoItem]
+        let label: String
+    }
+
     public private(set) var items: [TodoItem] = []
     public private(set) var lastLoadWarning: String?
     public let storageURL: URL
 
     private let fileManager: FileManager
+    private var undoStack: [UndoEntry] = []
 
     public static func defaultStorageURL(fileManager: FileManager = .default) -> URL {
         let base = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
@@ -41,12 +47,22 @@ public final class TodoStore {
         !items.isEmpty
     }
 
+    public var canUndo: Bool {
+        !undoStack.isEmpty
+    }
+
+    public var lastUndoActionLabel: String? {
+        undoStack.last?.label
+    }
+
     @discardableResult
     public func addFromRawInput(_ raw: String, now: Date = Date()) -> [TodoItem] {
-        let parsed = TodoInputParser.parse(raw)
-        guard !parsed.isEmpty else { return [] }
+        let drafts = TodoInputParser.parseDrafts(raw)
+        guard !drafts.isEmpty else { return [] }
 
-        let newItems = parsed.map { TodoItem(text: $0, createdAt: now) }
+        let newItems = drafts.map {
+            TodoItem(text: $0.text, createdAt: now, isStarred: $0.isStarred)
+        }
         items.append(contentsOf: newItems)
         save()
         return newItems
@@ -65,6 +81,42 @@ public final class TodoStore {
         save()
     }
 
+    public func toggleStar(_ id: UUID) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].isStarred.toggle()
+        save()
+    }
+
+    public func toggleDailyHabit(_ id: UUID, now: Date = Date(), calendar: Calendar = .current) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        items[index].isDailyHabit.toggle()
+        if items[index].isDailyHabit {
+            items[index].lastResetDateKey = Self.dayKey(for: now, calendar: calendar)
+        } else {
+            items[index].lastResetDateKey = nil
+        }
+        save()
+    }
+
+    public func resetDailyHabitsIfNeeded(now: Date = Date(), calendar: Calendar = .current) {
+        let todayKey = Self.dayKey(for: now, calendar: calendar)
+        var didChange = false
+
+        for index in items.indices where items[index].isDailyHabit {
+            guard items[index].lastResetDateKey != todayKey else { continue }
+            if items[index].isCompleted {
+                items[index].isCompleted = false
+                items[index].completedAt = nil
+            }
+            items[index].lastResetDateKey = todayKey
+            didChange = true
+        }
+
+        if didChange {
+            save()
+        }
+    }
+
     /// Trims and updates an existing task's text. Rejects empty edits.
     @discardableResult
     public func updateText(_ id: UUID, text: String) -> Bool {
@@ -79,44 +131,80 @@ public final class TodoStore {
         return true
     }
 
-    /// Stable-sorts open items ahead of completed items; called when the overlay reopens.
+    /// Stable-sorts starred open items first, then regular open items, then completed items.
     public func sortCompletedToBottom() {
-        let open = items.filter { !$0.isCompleted }
+        let starredOpen = items.filter { !$0.isCompleted && $0.isStarred }
+        let regularOpen = items.filter { !$0.isCompleted && !$0.isStarred }
         let completed = items.filter(\.isCompleted)
-        let sorted = open + completed
+        let sorted = starredOpen + regularOpen + completed
         guard sorted != items else { return }
         items = sorted
         save()
     }
 
-    public func delete(_ id: UUID) {
-        let originalCount = items.count
-        items.removeAll { $0.id == id }
-        if items.count != originalCount {
-            save()
+    public func move(fromId: UUID, toId: UUID) {
+        guard fromId != toId,
+              let fromIndex = items.firstIndex(where: { $0.id == fromId }),
+              let toIndex = items.firstIndex(where: { $0.id == toId }) else {
+            return
         }
+        let moved = items.remove(at: fromIndex)
+        items.insert(moved, at: toIndex)
+        save()
+    }
+
+    public func delete(_ id: UUID) {
+        guard items.contains(where: { $0.id == id }) else { return }
+        recordUndoSnapshot(label: "Deleted task")
+        items.removeAll { $0.id == id }
+        save()
     }
 
     public func clearCompleted() {
-        let originalCount = items.count
+        let count = completedCount
+        guard count > 0 else { return }
+        recordUndoSnapshot(label: "Cleared \(count) done")
         items.removeAll { $0.isCompleted }
-        if items.count != originalCount {
-            save()
-        }
+        save()
     }
 
     public func clearAll() {
         guard !items.isEmpty else { return }
+        recordUndoSnapshot(label: "Cleared all tasks")
         items.removeAll()
         save()
+    }
+
+    @discardableResult
+    public func undo() -> Bool {
+        guard let entry = undoStack.popLast() else { return false }
+        items = entry.items
+        save()
+        return true
     }
 
     public func reload() {
         load()
     }
 
+    private func recordUndoSnapshot(label: String) {
+        undoStack.append(UndoEntry(items: items, label: label))
+        if undoStack.count > 10 {
+            undoStack.removeFirst(undoStack.count - 10)
+        }
+    }
+
+    private static func dayKey(for date: Date, calendar: Calendar) -> String {
+        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = components.year ?? 0
+        let month = components.month ?? 0
+        let day = components.day ?? 0
+        return String(format: "%04d-%02d-%02d", year, month, day)
+    }
+
     private func load() {
         lastLoadWarning = nil
+        undoStack = []
         guard fileManager.fileExists(atPath: storageURL.path) else {
             items = []
             return
@@ -131,6 +219,9 @@ public final class TodoStore {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             items = try decoder.decode([TodoItem].self, from: data)
+            if items.contains(where: \.isDailyHabit) {
+                resetDailyHabitsIfNeeded()
+            }
         } catch {
             let backupURL = backupCorruptedFile()
             items = []

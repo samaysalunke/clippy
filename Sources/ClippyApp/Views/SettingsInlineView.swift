@@ -1,16 +1,9 @@
 import ClippyCore
 import SwiftUI
 
-private enum SettingsTab: String, CaseIterable, Identifiable {
-    case appearance = "Appearance"
-    case general = "General"
-    var id: String { rawValue }
-}
-
 struct SettingsInlineView: View {
     let coordinator: WindowCoordinator
 
-    @ViewState private var selectedTab: SettingsTab = .appearance
     @Environment(\.colorScheme) private var colorScheme
 
     private var theme: ClippyTheme { coordinator.preferences.theme }
@@ -23,28 +16,35 @@ struct SettingsInlineView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Compact Appearance | General switcher so every control fits cleanly with zero clipping
+            // Compact Appearance | General | AI switcher so every control fits cleanly with zero clipping
             HStack(spacing: 4) {
                 ForEach(SettingsTab.allCases) { tab in
-                    let isSelected = selectedTab == tab
+                    let isSelected = coordinator.selectedSettingsTab == tab
                     Button {
-                        selectedTab = tab
+                        coordinator.selectedSettingsTab = tab
                         coordinator.scheduleOverlaySizeSync()
                     } label: {
-                        Text(tab.rawValue)
-                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
-                            .foregroundStyle(isSelected ? .primary : .secondary)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 5.5)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                    .fill(
-                                        isSelected
-                                            ? Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.09)
-                                            : .clear
-                                    )
-                            )
-                            .contentShape(Rectangle())
+                        HStack(spacing: 4) {
+                            Text(tab.rawValue)
+                                .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                            if tab == .ai && coordinator.preferences.aiModeEnabled {
+                                Circle()
+                                    .fill(readableAccent)
+                                    .frame(width: 5, height: 5)
+                            }
+                        }
+                        .foregroundStyle(isSelected ? .primary : .secondary)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 5.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(
+                                    isSelected
+                                        ? Color.primary.opacity(colorScheme == .dark ? 0.14 : 0.09)
+                                        : .clear
+                                )
+                        )
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                 }
@@ -55,10 +55,13 @@ struct SettingsInlineView: View {
                     .fill(Color.primary.opacity(0.055))
             )
 
-            if selectedTab == .appearance {
+            switch coordinator.selectedSettingsTab {
+            case .appearance:
                 appearanceTab
-            } else {
+            case .general:
                 generalTab
+            case .ai:
+                AISettingsTabView(coordinator: coordinator)
             }
         }
         .padding(.horizontal, 16)
@@ -307,34 +310,66 @@ struct SettingsInlineView: View {
 
             Divider().opacity(0.4)
 
-            // 4. Daily wrap-up
-            settingRow(
-                title: "Daily wrap-up",
-                subtitle: "Evening summary at \(dailyWrapUpTimeLabel)"
-            ) {
-                HStack(spacing: 8) {
-                    Button("Preview") {
-                        coordinator.previewDailyWrapUp()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3.5)
-                    .background(
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(Color.primary.opacity(0.07))
-                    )
-                    .contentShape(Rectangle())
-                    .help("Preview daily wrap-up bubble")
+            // 4. Morning kickoff & Daily wrap-up
+            VStack(alignment: .leading, spacing: 8) {
+                settingRow(
+                    title: "Morning kickoff",
+                    subtitle: "Day overview at \(morningKickoffTimeLabel)"
+                ) {
+                    HStack(spacing: 8) {
+                        Button("Preview") {
+                            coordinator.previewMorningKickoff()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.primary.opacity(0.07))
+                        )
+                        .contentShape(Rectangle())
+                        .help("Preview morning kickoff bubble")
 
-                    Toggle("", isOn: Binding(
-                        get: { coordinator.preferences.dailyWrapUpEnabled },
-                        set: { coordinator.preferences.dailyWrapUpEnabled = $0 }
-                    ))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+                        Toggle("", isOn: Binding(
+                            get: { coordinator.preferences.morningKickoffEnabled },
+                            set: { coordinator.preferences.morningKickoffEnabled = $0 }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
+                }
+
+                settingRow(
+                    title: "Daily wrap-up",
+                    subtitle: "Evening summary at \(dailyWrapUpTimeLabel)"
+                ) {
+                    HStack(spacing: 8) {
+                        Button("Preview") {
+                            coordinator.previewDailyWrapUp()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 3.5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .fill(Color.primary.opacity(0.07))
+                        )
+                        .contentShape(Rectangle())
+                        .help("Preview daily wrap-up bubble")
+
+                        Toggle("", isOn: Binding(
+                            get: { coordinator.preferences.dailyWrapUpEnabled },
+                            set: { coordinator.preferences.dailyWrapUpEnabled = $0 }
+                        ))
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
+                    }
                 }
             }
 
@@ -536,6 +571,11 @@ struct SettingsInlineView: View {
                     lineWidth: 1.1
                 )
         )
+    }
+
+    private var morningKickoffTimeLabel: String {
+        let hour = coordinator.preferences.morningKickoffHour
+        return "\(hour) AM"
     }
 
     private var dailyWrapUpTimeLabel: String {
