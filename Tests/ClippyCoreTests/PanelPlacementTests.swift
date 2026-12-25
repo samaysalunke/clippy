@@ -1,3 +1,4 @@
+import Foundation
 import ClippyCore
 import CoreGraphics
 import Testing
@@ -89,5 +90,17 @@ struct PanelPlacementTests {
         )
         #expect(grownDown.maxY == topFrame.maxY)
         #expect(grownDown.height == 320)
+    }
+
+    @Test("Companion size defaults to small and persists")
+    @MainActor
+    func companionSizePreference() {
+        let name = "clippy-size-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = AppPreferences(defaults: defaults)
+        #expect(prefs.companionSize == .small)
+        prefs.companionSize = .large
+        #expect(AppPreferences(defaults: defaults).companionSize == .large)
     }
 }

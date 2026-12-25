@@ -94,6 +94,21 @@ struct SettingsInlineView: View {
                 .controlSize(.small)
             }
 
+            if coordinator.preferences.isCompanionVisible {
+                settingRow(title: "Size", subtitle: "Drag it anywhere on screen") {
+                    Picker("Size", selection: Binding(
+                        get: { coordinator.preferences.companionSize },
+                        set: { coordinator.setCompanionSize($0) }
+                    )) {
+                        ForEach(CompanionSize.allCases) { Text($0.displayName).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .fixedSize()
+                }
+            }
+
             Divider().opacity(0.4)
 
             // 2. Avatar picker (6 expressive styles rendered live in current color)

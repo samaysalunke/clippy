@@ -87,7 +87,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     private var screenObserver: NSObjectProtocol?
     private var distributedSummonObserver: NSObjectProtocol?
 
-    private let companionWindowSize = CGSize(width: 96, height: 102)
+    private var companionWindowSize: CGSize { preferences.companionSize.windowSize }
     private let overlayWidth: CGFloat = 384
 
     public init(
@@ -783,6 +783,20 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         onStatusBarNeedsRefresh?()
     }
 
+    /// Resizes the floating character around its center so it stays where the user put it.
+    public func setCompanionSize(_ size: CompanionSize) {
+        guard preferences.companionSize != size else { return }
+        preferences.companionSize = size
+        guard let companionPanel else { return }
+        let newSize = companionWindowSize
+        let origin = CGPoint(
+            x: companionPanel.frame.midX - newSize.width / 2,
+            y: companionPanel.frame.midY - newSize.height / 2
+        )
+        companionPanel.setFrame(NSRect(origin: origin, size: newSize), display: true)
+        reclampCompanionToVisibleScreen()
+    }
+
     public func selectCustomAvatar() {
         guard customAvatarStore.hasImage else { return }
         preferences.useCustomAvatar = true
@@ -1335,6 +1349,22 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         avatarMenuItem.submenu = avatarSubmenu
         menu.addItem(avatarMenuItem)
 
+        let sizeMenuItem = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
+        let sizeSubmenu = NSMenu()
+        for size in CompanionSize.allCases {
+            let item = NSMenuItem(
+                title: size.displayName,
+                action: #selector(contextSelectSize(_:)),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.representedObject = size.rawValue
+            item.state = preferences.companionSize == size ? .on : .off
+            sizeSubmenu.addItem(item)
+        }
+        sizeMenuItem.submenu = sizeSubmenu
+        menu.addItem(sizeMenuItem)
+
         let colorMenuItem = NSMenuItem(title: "Color", action: nil, keyEquivalent: "")
         let colorSubmenu = NSMenu()
         for theme in ClippyTheme.allCases {
@@ -1406,6 +1436,14 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             return
         }
         setCompanionStyle(style)
+    }
+
+    @objc private func contextSelectSize(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String,
+              let size = CompanionSize(rawValue: raw) else {
+            return
+        }
+        setCompanionSize(size)
     }
 
     @objc private func contextSelectCustomAvatar() {

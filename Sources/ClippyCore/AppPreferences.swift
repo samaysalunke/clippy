@@ -24,6 +24,32 @@ public enum CompanionStyle: String, CaseIterable, Codable, Identifiable, Sendabl
     }
 }
 
+/// Size of the floating character. The window is larger than the circle to leave room for its pills.
+public enum CompanionSize: String, CaseIterable, Codable, Identifiable, Sendable {
+    case small
+    case medium
+    case large
+
+    public var id: String { rawValue }
+    public var displayName: String { rawValue.capitalized }
+
+    public var diameter: CGFloat {
+        switch self {
+        case .small: return 40
+        case .medium: return 50
+        case .large: return 62
+        }
+    }
+
+    public var windowSize: CGSize {
+        switch self {
+        case .small: return CGSize(width: 84, height: 80)
+        case .medium: return CGSize(width: 90, height: 90)
+        case .large: return CGSize(width: 96, height: 102)
+        }
+    }
+}
+
 public enum ClippyTheme: String, CaseIterable, Codable, Identifiable, Sendable {
     case cobalt
     case coral
@@ -54,6 +80,7 @@ public final class AppPreferences {
     private enum Keys {
         static let isCompanionVisible = "clippy.isCompanionVisible"
         static let companionStyle = "clippy.companionStyle"
+        static let companionSize = "clippy.companionSize"
         static let theme = "clippy.theme"
         static let companionOriginX = "clippy.companionOriginX"
         static let companionOriginY = "clippy.companionOriginY"
@@ -92,6 +119,10 @@ public final class AppPreferences {
 
     public var companionStyle: CompanionStyle {
         didSet { defaults.set(companionStyle.rawValue, forKey: Keys.companionStyle) }
+    }
+
+    public var companionSize: CompanionSize {
+        didSet { defaults.set(companionSize.rawValue, forKey: Keys.companionSize) }
     }
 
     public var theme: ClippyTheme {
@@ -256,6 +287,8 @@ public final class AppPreferences {
         } else {
             self.companionStyle = .paperclip
         }
+
+        self.companionSize = defaults.string(forKey: Keys.companionSize).flatMap(CompanionSize.init(rawValue:)) ?? .small
 
         if let rawTheme = defaults.string(forKey: Keys.theme),
            let parsedTheme = ClippyTheme(rawValue: rawTheme) {

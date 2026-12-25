@@ -361,6 +361,10 @@ struct CompanionBadgeView: View {
 
     private var theme: ClippyTheme { coordinator.preferences.theme }
 
+    private var size: CompanionSize { coordinator.preferences.companionSize }
+    private var diameter: CGFloat { size.diameter }
+    private var scale: CGFloat { diameter / CompanionSize.large.diameter }
+
     private var isCurrentlySleepy: Bool {
         isLateNight
             && !isHovered
@@ -382,11 +386,11 @@ struct CompanionBadgeView: View {
 
     var body: some View {
         ZStack {
-            // Subtle 0.65s radial sparkle burst around the 62x62 badge when all tasks are done
+            // Subtle 0.65s radial sparkle burst around the badge when all tasks are done
             ZStack {
                 ForEach(0..<8, id: \.self) { index in
                     let angle = Double(index) * (.pi / 4.0) + (.pi / 8.0)
-                    let radius: CGFloat = 29 + 14 * sparkleProgress
+                    let radius: CGFloat = (29 + 14 * sparkleProgress) * scale
                     let dotSize: CGFloat = index.isMultiple(of: 2) ? 4.8 : 3.6
                     let dotColor: Color = index.isMultiple(of: 2)
                         ? theme.accent
@@ -410,7 +414,7 @@ struct CompanionBadgeView: View {
                 Text("z")
                     .font(.system(size: 11, weight: .semibold, design: .rounded))
                     .foregroundStyle(theme.readableAccent(for: colorScheme))
-                    .offset(x: 20, y: sleepyDrift ? -39 : -35)
+                    .offset(x: 20 * scale, y: -(diameter / 2) - (sleepyDrift ? 8 : 4))
                     .opacity(sleepyDrift ? 0.88 : 0.42)
                     .transition(.opacity)
                     .allowsHitTesting(false)
@@ -427,15 +431,15 @@ struct CompanionBadgeView: View {
                         Capsule()
                             .fill(reactionTint)
                     )
-                    .offset(y: -40)
+                    .offset(y: -(diameter / 2 + 9))
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
-            // Main 62x62 floating pill + live circular Focus Timer progress ring
+            // Main floating pill + live circular Focus Timer progress ring
             ZStack(alignment: .topTrailing) {
                 ZStack {
-                    ClippySurfaceBackground(cornerRadius: 31)
-                        .frame(width: 62, height: 62)
+                    ClippySurfaceBackground(cornerRadius: diameter / 2)
+                        .frame(width: diameter, height: diameter)
                         .clipShape(Circle())
                         .overlay(
                             Circle()
@@ -451,7 +455,7 @@ struct CompanionBadgeView: View {
                     if let timer = coordinator.focusTimer.snapshot, timer.isActive {
                         Circle()
                             .stroke(theme.accent.opacity(0.18), lineWidth: 3.5)
-                            .frame(width: 66, height: 66)
+                            .frame(width: diameter + 4, height: diameter + 4)
 
                         Circle()
                             .trim(from: 0, to: timer.remainingFraction)
@@ -460,7 +464,7 @@ struct CompanionBadgeView: View {
                                 style: StrokeStyle(lineWidth: 3.5, lineCap: .round)
                             )
                             .rotationEffect(.degrees(-90))
-                            .frame(width: 66, height: 66)
+                            .frame(width: diameter + 4, height: diameter + 4)
                             .opacity(timer.isPaused ? 0.55 : 1.0)
                             .animation(.linear(duration: 0.45), value: timer.remainingFraction)
                     }
@@ -468,7 +472,7 @@ struct CompanionBadgeView: View {
                     CompanionCharacterView(
                         style: coordinator.preferences.companionStyle,
                         theme: theme,
-                        size: coordinator.activeCustomAvatarImage != nil ? 54 : 38,
+                        size: coordinator.activeCustomAvatarImage != nil ? 54 * scale : 38 * scale,
                         isBlinking: isBlinking,
                         isLookingUp: isHovered || coordinator.isOverlayVisible,
                         isHappy: coordinator.reaction != .none,
@@ -489,10 +493,10 @@ struct CompanionBadgeView: View {
                 // Tabular open-task count badge
                 if coordinator.store.openCount > 0 {
                     Text(coordinator.store.openCount > 99 ? "99+" : "\(coordinator.store.openCount)")
-                        .font(.system(size: 11, weight: .bold).monospacedDigit())
+                        .font(.system(size: size == .small ? 9.5 : 11, weight: .bold).monospacedDigit())
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 5.5)
-                        .frame(minWidth: 20, minHeight: 20)
+                        .padding(.horizontal, size == .small ? 4 : 5.5)
+                        .frame(minWidth: size == .small ? 16 : 20, minHeight: size == .small ? 16 : 20)
                         .background(
                             Capsule()
                                 .fill(theme.accent)
@@ -522,7 +526,7 @@ struct CompanionBadgeView: View {
                         Capsule()
                             .strokeBorder(colorScheme == .dark ? Color.black.opacity(0.45) : .white.opacity(0.9), lineWidth: 1.2)
                     )
-                    .offset(y: 35)
+                    .offset(y: diameter / 2 + 4)
                     .transition(.opacity.combined(with: .scale(scale: 0.85)))
             } else if let pill = MeetingFlowFormatter.nextMeetingPill(for: coordinator.calendarWhispers.imminentMeeting) {
                 HStack(spacing: 3) {
@@ -544,12 +548,12 @@ struct CompanionBadgeView: View {
                         .strokeBorder(colorScheme == .dark ? Color.black.opacity(0.45) : .white.opacity(0.9), lineWidth: 1.2)
                 )
                 .fixedSize()
-                .offset(y: 35)
+                .offset(y: diameter / 2 + 4)
                 .transition(.opacity.combined(with: .scale(scale: 0.85)))
             }
         }
-        .frame(width: 96, height: 102)
-        .contentShape(Circle().inset(by: 12))
+        .frame(width: size.windowSize.width, height: size.windowSize.height)
+        .contentShape(Circle().inset(by: min(size.windowSize.width, size.windowSize.height) / 2 - diameter / 2 - 5))
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.15)) {
                 isHovered = hovering
