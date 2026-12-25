@@ -8,12 +8,14 @@ import UniformTypeIdentifiers
 public enum OverlayMode: Equatable, Sendable {
     case main
     case settings
+    case insights
 }
 
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     case appearance = "Appearance"
     case general = "General"
     case ai = "AI"
+    case data = "Data"
     public var id: String { rawValue }
 }
 
@@ -55,6 +57,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public var isEditingTask: Bool = false
     public var isPresentingFilePicker: Bool = false
     public var hotKeyErrorMessage: String?
+    public var checklistFilter: TaskFilter = .all
+    public var checklistSearch: String = ""
+    public private(set) var dataStatusMessage: String?
     public private(set) var reaction: CompanionReaction = .none
     public private(set) var reactionToken: Int = 0
     public private(set) var activeBubble: ClippyBubblePayload?
@@ -115,6 +120,13 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     }
 
     public func start() {
+        // People updating from an earlier version already know their way around.
+        let isFirstRun = !preferences.hasCompletedOnboarding
+            && !store.hasItems
+            && preferences.lastUpdateCheckDate == nil
+            && preferences.companionOrigin == nil
+        if !isFirstRun { preferences.hasCompletedOnboarding = true }
+
         setupCompanionPanel()
         setupOverlayPanel()
         setupSpeechBubblePanel()
@@ -127,6 +139,13 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             companionPanel?.orderFrontRegardless()
         }
         onStatusBarNeedsRefresh?()
+        if isFirstRun { showOverlay(mode: .main) }
+    }
+
+    public func finishOnboarding() {
+        preferences.hasCompletedOnboarding = true
+        requestInputFocus()
+        scheduleOverlaySizeSync()
     }
 
     public func teardown() {
@@ -181,6 +200,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         store.sortCompletedToBottom()
         overlayMode = mode
         isEditingTask = false
+        resetChecklistFilter()
+        dataStatusMessage = nil
 
         if let frontmost = NSWorkspace.shared.frontmostApplication,
            frontmost.processIdentifier != ProcessInfo.processInfo.processIdentifier {
@@ -243,7 +264,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             endShortcutRecording()
         }
         isEditingTask = false
-        if mode == .settings {
+        dataStatusMessage = nil
+        if mode != .main {
             activeQueryAnswer = nil
         }
         overlayMode = mode
@@ -334,8 +356,10 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             }
         }
 
-        let added = store.addFromRawInput(raw)
+        let added = store.addFromRawInput(raw, detectsSchedule: !forceAsTask)
         guard !added.isEmpty else { return }
+        resetChecklistFilter()
+        preferences.hasCompletedOnboarding = true
 
         draftText = ""
         triggerReaction(.added(added.count))
@@ -440,7 +464,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     public func addMeetingFollowUp(_ meeting: UpcomingMeeting) {
         let text = MeetingFlowFormatter.followUpTaskText(for: meeting)
-        if store.addItem(text) != nil {
+        // Meeting titles are kept word for word, even ones ending in a day name.
+        if !store.addFromRawInput(text, detectsSchedule: false).isEmpty {
             triggerReaction(.added(1))
             onStatusBarNeedsRefresh?()
         }
@@ -455,9 +480,12 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     public func previewMorningKickoff() {
         let todayMeetings = calendarWhispers.fetchTodayMeetings()
+        let due = store.dueCounts()
         let content = MeetingFlowFormatter.buildMorningKickoff(
             todayMeetings: todayMeetings,
-            openTasksCount: store.openCount
+            openTasksCount: store.openCount,
+            overdueCount: due.overdue,
+            dueTodayCount: due.today
         ) ?? MorningKickoffContent(
             title: "Good morning!",
             detail: "3 meetings today (first: Design Sync at 10:30 AM) · 4 open tasks"
@@ -522,6 +550,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             ? calendarWhispers.fetchUpcomingMeetings(daysAhead: 14)
             : []
 
+        let due = store.dueCounts(now: now)
         activeQueryAnswer = ClippyQueryEngine.answer(
             question: question,
             calendarAuthorized: authorized,
@@ -529,6 +558,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             openTasksCount: store.openCount,
             completedTodayCount: dailyStats.stats.tasksCompleted,
             focusSecondsToday: dailyStats.stats.focusSeconds,
+            overdueCount: due.overdue,
+            dueTodayCount: due.today,
             now: now
         )
         draftText = ""
@@ -582,7 +613,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         store.toggle(id)
         onStatusBarNeedsRefresh?()
 
-        if !wasCompleted {
+        if wasCompleted {
+            dailyStats.recordTaskReopened(completedAt: existing.completedAt)
+        } else {
             dailyStats.recordTaskCompleted()
             if store.openCount == 0 && store.hasItems {
                 triggerReaction(.allDone)
@@ -625,6 +658,21 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         scheduleOverlaySizeSync()
     }
 
+    public func setTodoDueDay(_ id: UUID, _ dueDay: String?) {
+        store.setDueDay(id, dueDay)
+        scheduleOverlaySizeSync()
+    }
+
+    public func setTodoRecurrence(_ id: UUID, _ recurrence: TaskRecurrence?) {
+        store.setRecurrence(id, recurrence)
+        scheduleOverlaySizeSync()
+    }
+
+    public func resetChecklistFilter() {
+        checklistFilter = .all
+        checklistSearch = ""
+    }
+
     public func moveTodo(fromId: UUID, toId: UUID) {
         store.move(fromId: fromId, toId: toId)
     }
@@ -642,6 +690,78 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public func remindTodo(_ item: TodoItem, inMinutes minutes: Int) {
         let fireDate = Date().addingTimeInterval(TimeInterval(max(1, minutes) * 60))
         scheduleReminder(text: item.text, fireDate: fireDate)
+    }
+
+    // MARK: - Data
+
+    public func exportBackup() {
+        let panel = NSSavePanel()
+        panel.title = "Export Clippy Backup"
+        panel.nameFieldStringValue = "Clippy Backup \(DayKey.make(Date())).json"
+        panel.allowedContentTypes = [.json]
+        guard let url = runFilePanel(panel) else { return }
+        do {
+            let backup = ClippyBackup(
+                tasks: store.items, reminders: reminderStore.items, history: dailyStats.history
+            )
+            try backup.encoded().write(to: url, options: .atomic)
+            dataStatusMessage = "Saved \(url.lastPathComponent)."
+        } catch {
+            dataStatusMessage = "Couldn't save the backup: \(error.localizedDescription)"
+        }
+        scheduleOverlaySizeSync()
+    }
+
+    public func importBackup() {
+        let panel = NSOpenPanel()
+        panel.title = "Import Clippy Backup"
+        panel.prompt = "Import"
+        panel.allowedContentTypes = [.json]
+        guard let url = runFilePanel(panel) else { return }
+        do {
+            let backup = try ClippyBackup.decode(Data(contentsOf: url))
+            let tasks = store.merge(backup.tasks)
+            let reminders = reminderStore.merge(backup.reminders)
+            dailyStats.merge(backup.history)
+            dataStatusMessage = "Added \(tasks) \(tasks == 1 ? "task" : "tasks") and "
+                + "\(reminders) \(reminders == 1 ? "reminder" : "reminders")."
+            onStatusBarNeedsRefresh?()
+        } catch {
+            dataStatusMessage = error.localizedDescription
+        }
+        scheduleOverlaySizeSync()
+    }
+
+    public func copyChecklistAsMarkdown() {
+        guard store.hasItems else {
+            dataStatusMessage = "Your checklist is empty."
+            scheduleOverlaySizeSync()
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(ClippyBackup.markdown(for: store.items), forType: .string)
+        dataStatusMessage = "Copied to the clipboard."
+        scheduleOverlaySizeSync()
+    }
+
+    public func revealDataFolder() {
+        let folder = store.storageURL.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(folder)
+    }
+
+    /// Runs a file panel without the overlay closing underneath it.
+    private func runFilePanel(_ panel: NSSavePanel) -> URL? {
+        guard !isPresentingFilePicker else { return nil }
+        isPresentingFilePicker = true
+        defer { isPresentingFilePicker = false }
+        NSApp.activate()
+        let response = panel.runModal()
+        if isOverlayVisible, let overlayPanel {
+            NSApp.activate()
+            overlayPanel.makeKeyAndOrderFront(nil)
+        }
+        return response == .OK ? panel.url : nil
     }
 
     // MARK: - Companion & Preferences
@@ -929,9 +1049,12 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         guard !isOverlayVisible, activeBubble == nil else { return }
 
         let todayMeetings = calendarWhispers.fetchTodayMeetings(now: now)
+        let due = store.dueCounts(now: now)
         guard let content = MeetingFlowFormatter.buildMorningKickoff(
             todayMeetings: todayMeetings,
             openTasksCount: store.openCount,
+            overdueCount: due.overdue,
+            dueTodayCount: due.today,
             now: now
         ) else {
             return
@@ -1014,7 +1137,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             isEditingTask = false
             return
         }
-        if overlayMode == .settings {
+        if overlayMode != .main {
             switchOverlayMode(to: .main)
             return
         }
@@ -1035,6 +1158,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             return true
         case ",":
             switchOverlayMode(to: overlayMode == .settings ? .main : .settings)
+            return true
+        case "i":
+            switchOverlayMode(to: overlayMode == .insights ? .main : .insights)
             return true
         case "z":
             if overlayMode == .main && !isEditingTask && draftText.isEmpty && store.canUndo {

@@ -17,7 +17,17 @@ struct ChecklistView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if coordinator.store.items.count > 6 {
+            if showsFilterBar {
+                filterBar
+            }
+
+            if visibleItems.isEmpty {
+                Text(emptyMessage)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+            } else if visibleItems.count > 6 {
                 ScrollView(.vertical) {
                     rowsStack
                 }
@@ -44,9 +54,94 @@ struct ChecklistView: View {
         }
     }
 
+    private var visibleItems: [TodoItem] {
+        let today = DayKey.make(Date())
+        let filter = coordinator.checklistFilter
+        let search = coordinator.checklistSearch.trimmingCharacters(in: .whitespaces)
+        return coordinator.store.visibleItems().filter { item in
+            filter.matches(item, today: today)
+                && (search.isEmpty || item.text.localizedCaseInsensitiveContains(search))
+        }
+    }
+
+    private var isFiltering: Bool {
+        coordinator.checklistFilter != .all || !coordinator.checklistSearch.isEmpty
+    }
+
+    private var emptyMessage: String {
+        if !coordinator.checklistSearch.isEmpty { return "No matching tasks" }
+        switch coordinator.checklistFilter {
+        case .all: return "All done for now. Repeating tasks return when they're due."
+        case .today: return "Nothing due today"
+        case .tag(let name): return "No tasks tagged #\(name)"
+        }
+    }
+
+    /// Short, untagged lists don't need any of this.
+    private var showsFilterBar: Bool {
+        let due = coordinator.store.dueCounts()
+        return isFiltering || coordinator.store.items.count > 6
+            || !coordinator.store.openTags.isEmpty || due.overdue + due.today > 0
+    }
+
+    private var filterBar: some View {
+        let today = DayKey.make(Date())
+        let dueTotal = coordinator.store.items
+            .filter { !$0.isCompleted && TaskFilter.today.matches($0, today: today) }
+            .count
+        return HStack(spacing: 6) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    filterChip("All", .all)
+                    filterChip(dueTotal > 0 ? "Today \(dueTotal)" : "Today", .today)
+                    ForEach(coordinator.store.openTags, id: \.self) { tag in
+                        filterChip("#\(tag)", .tag(tag))
+                    }
+                }
+            }
+            if coordinator.store.items.count > 6 || !coordinator.checklistSearch.isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    TextField("Search", text: Binding(
+                        get: { coordinator.checklistSearch },
+                        set: { coordinator.checklistSearch = $0 }
+                    ))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 11.5))
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 3.5)
+                .frame(width: 110)
+                .background(Capsule().fill(Color.primary.opacity(0.06)))
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.top, 9)
+    }
+
+    private func filterChip(_ title: String, _ filter: TaskFilter) -> some View {
+        let isOn = coordinator.checklistFilter == filter
+        return Button {
+            coordinator.checklistFilter = isOn ? .all : filter
+            coordinator.scheduleOverlaySizeSync()
+        } label: {
+            Text(title)
+                .font(.system(size: 11, weight: isOn ? .semibold : .medium).monospacedDigit())
+                .foregroundStyle(isOn ? .white : .secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3.5)
+                .background(Capsule().fill(isOn ? accentColor : Color.primary.opacity(0.07)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
     private var rowsStack: some View {
         VStack(spacing: 3) {
-            ForEach(coordinator.store.items) { item in
+            ForEach(visibleItems) { item in
                 ChecklistRowView(
                     item: item,
                     accentColor: accentColor,
@@ -56,7 +151,8 @@ struct ChecklistView: View {
                     editingText: editingItemID == item.id ? $editingText : .constant(item.text),
                     onToggle: { coordinator.toggleTodo(item.id) },
                     onToggleStar: { coordinator.toggleTodoStar(item.id) },
-                    onToggleDailyHabit: { coordinator.toggleTodoDailyHabit(item.id) },
+                    onSetDueDay: { coordinator.setTodoDueDay(item.id, $0) },
+                    onSetRecurrence: { coordinator.setTodoRecurrence(item.id, $0) },
                     onStartFocus: { coordinator.startFocusOnTodo(item) },
                     onRemind: { minutes in coordinator.remindTodo(item, inMinutes: minutes) },
                     onStartEditing: { beginEditing(item) },
@@ -123,8 +219,8 @@ struct ChecklistView: View {
 
             Spacer(minLength: 4)
 
-            if coordinator.store.completedCount > 0 {
-                Button("Clear done (\(coordinator.store.completedCount))") {
+            if coordinator.store.clearableCount > 0 {
+                Button("Clear done (\(coordinator.store.clearableCount))") {
                     confirmingClearAll = false
                     coordinator.clearCompletedTodos()
                 }
@@ -177,7 +273,7 @@ struct ChecklistView: View {
 
     private var footerSummary: String {
         let open = coordinator.store.openCount
-        let done = coordinator.store.completedCount
+        let done = coordinator.store.visibleItems().filter(\.isCompleted).count
         if done == 0 {
             return open == 1 ? "1 task" : "\(open) tasks"
         }
@@ -235,7 +331,8 @@ private struct ChecklistRowView: View {
     @Binding var editingText: String
     let onToggle: () -> Void
     let onToggleStar: () -> Void
-    let onToggleDailyHabit: () -> Void
+    let onSetDueDay: (String?) -> Void
+    let onSetRecurrence: (TaskRecurrence?) -> Void
     let onStartFocus: () -> Void
     let onRemind: (Int) -> Void
     let onStartEditing: () -> Void
@@ -246,6 +343,7 @@ private struct ChecklistRowView: View {
     @ViewState private var isHovered = false
     @ViewState private var isCheckboxHovered = false
     @ViewState private var showingRemindPopover = false
+    @ViewState private var showingSchedulePopover = false
     @FocusState private var isEditFieldFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
 
@@ -319,28 +417,16 @@ private struct ChecklistRowView: View {
                         .help("Unstar task")
                     }
 
-                    Text(item.text)
+                    Text(highlightedText)
                         .font(.system(size: 14))
                         .foregroundStyle(item.isCompleted ? .secondary : .primary)
                         .strikethrough(item.isCompleted, color: .secondary.opacity(0.85))
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
 
-                    if item.isDailyHabit {
-                        HStack(spacing: 2.5) {
-                            Image(systemName: "repeat")
-                                .font(.system(size: 9.5, weight: .semibold))
-                            Text("Daily")
-                                .font(.system(size: 10, weight: .semibold))
-                        }
-                        .foregroundStyle(readableAccent)
-                        .padding(.horizontal, 5.5)
-                        .padding(.vertical, 2)
-                        .background(
-                            Capsule()
-                                .fill(accentColor.opacity(colorScheme == .dark ? 0.20 : 0.11))
-                        )
-                        .fixedSize()
+                    if let badge = scheduleBadge {
+                        badge
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -352,7 +438,7 @@ private struct ChecklistRowView: View {
                 .help("Double-click to edit")
             }
 
-            if (isHovered || showingRemindPopover) && !isEditing {
+            if (isHovered || showingRemindPopover || showingSchedulePopover) && !isEditing {
                 HStack(spacing: 2) {
                     Button(action: onToggleStar) {
                         Image(systemName: item.isStarred ? "star.fill" : "star")
@@ -396,15 +482,23 @@ private struct ChecklistRowView: View {
                         }
                     }
 
-                    Button(action: onToggleDailyHabit) {
-                        Image(systemName: "repeat")
+                    Button {
+                        showingSchedulePopover.toggle()
+                    } label: {
+                        Image(systemName: "calendar")
                             .font(.system(size: 11.5, weight: .medium))
-                            .foregroundStyle(item.isDailyHabit ? readableAccent : .secondary)
+                            .foregroundStyle(
+                                showingSchedulePopover || item.dueDay != nil || item.recurrence != nil
+                                    ? readableAccent : .secondary
+                            )
                             .frame(width: 22, height: 22)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help(item.isDailyHabit ? "Stop repeating daily" : "Repeat daily")
+                    .help("Due date and repeat")
+                    .popover(isPresented: $showingSchedulePopover, arrowEdge: .bottom) {
+                        schedulePopover
+                    }
 
                     Button(action: onStartEditing) {
                         Image(systemName: "pencil")
@@ -441,6 +535,102 @@ private struct ChecklistRowView: View {
                 isHovered = hovering
             }
         }
+    }
+
+    private var today: String { DayKey.make(Date()) }
+
+    private var highlightedText: AttributedString {
+        var result = AttributedString(item.text)
+        guard !item.isCompleted else { return result }
+        for range in TaskTags.ranges(in: item.text) {
+            if let target = Range(range, in: result) {
+                result[target].foregroundColor = readableAccent
+            }
+        }
+        return result
+    }
+
+    private var scheduleBadge: AnyView? {
+        // Once done, the old due date is noise; the repeat still matters.
+        let due = item.isCompleted ? nil : item.dueDay.map { TaskScheduler.label(for: $0, today: today) }
+        let title = due ?? item.recurrence?.displayName
+        guard let title else { return nil }
+        let isOverdue = item.isOverdue(today: today)
+        let color = isOverdue ? Color.red : readableAccent
+        return AnyView(
+            HStack(spacing: 2.5) {
+                if item.recurrence != nil {
+                    Image(systemName: "repeat")
+                        .font(.system(size: 9.5, weight: .semibold))
+                }
+                Text(title)
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .foregroundStyle(color)
+            .padding(.horizontal, 5.5)
+            .padding(.vertical, 2)
+            .background(
+                Capsule().fill((isOverdue ? Color.red : accentColor).opacity(colorScheme == .dark ? 0.20 : 0.11))
+            )
+            .fixedSize()
+            .accessibilityLabel(isOverdue ? "Overdue, \(title)" : title)
+        )
+    }
+
+    private var schedulePopover: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Due").font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                ForEach(dueChoices, id: \.title) { choice in
+                    popoverChip(choice.title, isOn: item.dueDay == choice.day) {
+                        showingSchedulePopover = false
+                        onSetDueDay(choice.day)
+                    }
+                }
+            }
+            Text("Repeat").font(.system(size: 11)).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                popoverChip("Off", isOn: item.recurrence == nil) {
+                    showingSchedulePopover = false
+                    onSetRecurrence(nil)
+                }
+                ForEach(TaskRecurrence.allCases) { option in
+                    popoverChip(option.displayName, isOn: item.recurrence == option) {
+                        showingSchedulePopover = false
+                        onSetRecurrence(option)
+                    }
+                }
+            }
+        }
+        .padding(10)
+    }
+
+    private var dueChoices: [(title: String, day: String?)] {
+        let today = today
+        let daysToMonday = (9 - DayKey.weekday(today)) % 7
+        return [
+            ("None", nil),
+            ("Today", today),
+            ("Tomorrow", DayKey.adding(days: 1, to: today)),
+            ("Next week", DayKey.adding(days: daysToMonday == 0 ? 7 : daysToMonday, to: today))
+        ]
+    }
+
+    private func popoverChip(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(isOn ? .white : readableAccent)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(isOn ? accentColor : accentColor.opacity(colorScheme == .dark ? 0.22 : 0.12))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func remindChoiceButton(title: String, minutes: Int) -> some View {

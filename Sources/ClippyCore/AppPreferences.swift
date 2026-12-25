@@ -77,6 +77,7 @@ public final class AppPreferences {
         static let morningKickoffEnabled = "clippy.morningKickoffEnabled"
         static let morningKickoffHour = "clippy.morningKickoffHour"
         static let lastMorningKickoffDateKey = "clippy.lastMorningKickoffDateKey"
+        static let hasCompletedOnboarding = "clippy.hasCompletedOnboarding"
         static let aiModeEnabled = "clippy.aiModeEnabled"
         static let aiProviderRawValue = "clippy.aiProviderRawValue"
         static let aiModelName = "clippy.aiModelName"
@@ -220,6 +221,10 @@ public final class AppPreferences {
         didSet { defaults.set(lastMorningKickoffDateKey, forKey: Keys.lastMorningKickoffDateKey) }
     }
 
+    public var hasCompletedOnboarding: Bool {
+        didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
+    }
+
     public var aiModeEnabled: Bool {
         didSet { defaults.set(aiModeEnabled, forKey: Keys.aiModeEnabled) }
     }
@@ -353,6 +358,8 @@ public final class AppPreferences {
         self.morningKickoffHour = (6...11).contains(storedMorningHour) ? storedMorningHour : 9
 
         self.lastMorningKickoffDateKey = defaults.string(forKey: Keys.lastMorningKickoffDateKey) ?? ""
+
+        self.hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
 
         if defaults.object(forKey: Keys.aiModeEnabled) != nil {
             self.aiModeEnabled = defaults.bool(forKey: Keys.aiModeEnabled)

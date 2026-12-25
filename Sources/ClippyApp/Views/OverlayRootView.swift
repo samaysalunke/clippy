@@ -58,6 +58,11 @@ struct OverlayRootView: View {
                 case .main:
                     VStack(spacing: 0) {
                         QuickAddView(coordinator: coordinator)
+                        if !coordinator.preferences.hasCompletedOnboarding {
+                            Divider()
+                                .opacity(0.45)
+                            WelcomeCardView(coordinator: coordinator)
+                        }
                         if coordinator.activeQueryAnswer != nil {
                             Divider()
                                 .opacity(0.45)
@@ -106,6 +111,8 @@ struct OverlayRootView: View {
                     }
                 case .settings:
                     SettingsInlineView(coordinator: coordinator)
+                case .insights:
+                    InsightsView(coordinator: coordinator)
                 }
             }
         }
@@ -147,7 +154,7 @@ struct OverlayRootView: View {
                 .help("Customize avatar & color")
 
                 HStack(spacing: 7) {
-                    Text(coordinator.overlayMode == .settings ? "Settings" : "Clippy")
+                    Text(headerTitle)
                         .font(.system(size: 13.5, weight: .semibold))
                         .foregroundStyle(.primary)
 
@@ -174,7 +181,7 @@ struct OverlayRootView: View {
 
                 Spacer(minLength: 4)
 
-                if coordinator.overlayMode == .settings {
+                if coordinator.overlayMode != .main {
                     Button {
                         coordinator.switchOverlayMode(to: .main)
                     } label: {
@@ -191,6 +198,14 @@ struct OverlayRootView: View {
                     }
                     .buttonStyle(.plain)
                 } else {
+                    headerIconButton(
+                        systemName: "chart.bar",
+                        isActive: false,
+                        helpText: "Insights (⌘I)"
+                    ) {
+                        coordinator.switchOverlayMode(to: .insights)
+                    }
+
                     // Toggle floating hovering widget on screen vs. menu-bar only
                     headerIconButton(
                         systemName: coordinator.preferences.isCompanionVisible ? "eye" : "eye.slash",
@@ -234,6 +249,14 @@ struct OverlayRootView: View {
             .padding(.vertical, 9)
         }
         .frame(height: 48)
+    }
+
+    private var headerTitle: String {
+        switch coordinator.overlayMode {
+        case .main: return "Clippy"
+        case .settings: return "Settings"
+        case .insights: return "Insights"
+        }
     }
 
     private func headerIconButton(

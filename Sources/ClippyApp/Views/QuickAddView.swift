@@ -57,7 +57,7 @@ struct QuickAddView: View {
                     )
 
                 if coordinator.draftText.isEmpty {
-                    Text("Task, \"25m focus\", or \"? next meeting\"…")
+                    Text("\"Pay rent friday\", \"25m focus\", \"? today\"…")
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 12)
@@ -201,7 +201,7 @@ struct QuickAddView: View {
                 Image(systemName: "bell.fill")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(readableAccent)
-                Text("Remind at \(Self.timeFormatter.string(from: fireDate)) — \(text)")
+                Text("Remind at \(reminderTimeLabel(fireDate)) — \(text)")
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(.primary)
                     .lineLimit(1)
@@ -278,8 +278,54 @@ struct QuickAddView: View {
             }
 
         case .tasks:
-            EmptyView()
+            if let schedule = detectedSchedule {
+                scheduleChip(schedule)
+            }
         }
+    }
+
+    /// Date or repeat found in a single-line task, previewed before saving.
+    private var detectedSchedule: TaskScheduleParser.Result? {
+        let drafts = TodoInputParser.parseDrafts(coordinator.draftText)
+        guard drafts.count == 1 else { return nil }
+        let result = TaskScheduleParser.parse(drafts[0].text)
+        return result.hasSchedule ? result : nil
+    }
+
+    private func scheduleChip(_ schedule: TaskScheduleParser.Result) -> some View {
+        let due = schedule.dueDay.map { TaskScheduler.label(for: $0, today: DayKey.make(Date())) }
+        let label = [due.map { "Due \($0)" }, schedule.recurrence?.displayName]
+            .compactMap { $0 }
+            .joined(separator: " · ")
+        return HStack(spacing: 6) {
+            Image(systemName: schedule.recurrence == nil ? "calendar" : "repeat")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(readableAccent)
+            Text("\(label) — \(schedule.text)")
+                .font(.system(size: 11.5, weight: .medium))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Button("Keep as typed") {
+                coordinator.submitDraft(forceAsTask: true)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .contentShape(Rectangle())
+            .help("Save without a date")
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.10))
+        )
+    }
+
+    private func reminderTimeLabel(_ date: Date) -> String {
+        let time = Self.timeFormatter.string(from: date)
+        guard !Calendar.current.isDateInToday(date) else { return time }
+        return "\(time) \(TaskScheduler.label(for: DayKey.make(date), today: DayKey.make(Date())))"
     }
 
     private func queryPreviewInfo(for question: String) -> (icon: String, label: String) {

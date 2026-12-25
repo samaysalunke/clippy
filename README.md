@@ -8,6 +8,10 @@ A lightweight native Apple floating companion widget for instant to-do capture a
 - **Global Shortcut (`⌥P`)**: Opens a compact frosted-glass input card over any app—including full-screen Spaces—with zero Accessibility permissions required. Customizable inside Settings.
 - **Quick-Add → Auto-Hide**: Type a single task or multiple lines (`⇧↵` for newline, `⌘V` to paste a bulleted/numbered list), hit `↵` to append to your checklist, auto-hide, and restore focus to your previous app.
 - **Interactive Checklist + Refresh**: Check off tasks in place, click **Refresh (`↻`)** to sweep away all checked items, double-click any task to edit inline, confirm before clearing all, or **Pin** the checklist on screen.
+- **Dates & repeats in plain words**: `Pay rent jan 1 every month`, `Send deck by friday`, `Standup every weekday`. A live preview shows what was understood, and **Keep as typed** ignores it.
+- **Tags, Today & search**: Add `#work` anywhere in a task, then filter by tag or by what's due. Search appears once the list grows.
+- **Insights (`⌘I`)**: Streak, plus seven days of finished tasks and focus time.
+- **Your data**: Export, import and copy as Markdown from Settings → Data. Import only adds what's missing.
 - **6 Avatars & 7 Colors**: Choose between **Clip**, **Pip**, **Bot**, **Cat**, **Ghost**, and **Minimal** paired with **Cobalt**, **Coral**, **Amber**, **Mint**, **Violet**, **Rose**, and **Graphite**.
 - **iPadOS Ready**: Includes `Clippy-iPad.swiftpm` (Slide Over & Split View ready, hardware keyboard shortcuts, all 6 avatars, all 7 colors, and Refresh button) ready to open directly in Swift Playgrounds on iPad or in Xcode for TestFlight.
 
@@ -41,6 +45,13 @@ gh release create v2.1.0 dist/Clippy-macOS.zip dist/Clippy-macOS.zip.sha256 dist
 ```
 Everyone running `Clippy.app` in `/Applications` will see an inline **"Clippy v2.1.0 available"** banner and can click **Update** to download, verify, swap, and relaunch automatically.
 
+### Signed & notarized builds
+
+With an Apple Developer ID certificate installed and credentials stored once via `xcrun notarytool store-credentials clippy`:
+```bash
+CLIPPY_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" CLIPPY_NOTARY_PROFILE=clippy ./scripts/package-dist.sh
+```
+
 ## Keyboard Shortcuts
 
 | Platform | Shortcut | Action |
@@ -48,6 +59,7 @@ Everyone running `Clippy.app` in `/Applications` will see an inline **"Clippy v2
 | macOS | `⌥P` (customizable) | Summon or dismiss Clippy from anywhere |
 | macOS | `↵` / `⇧↵` | Save & auto-hide / Insert new line |
 | macOS | `⌘L` / `⌘N` / `⌘,` | Checklist / Quick Add / Settings |
+| macOS | `⌘I` | Insights |
 | macOS | `⎋` | Cancel edit or close overlay |
 | iPadOS | `⌘N` / `⌘↵` | Open Quick Add / Save tasks |
 | iPadOS | `⇧⌘R` / `⌘,` | Refresh (clear checked) / Settings |

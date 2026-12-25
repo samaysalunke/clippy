@@ -245,6 +245,7 @@ struct ClippyiPadRootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                store.resetDailyHabitsIfNeeded()
                 store.sortCompletedToBottom()
                 dailyStats.resetIfNeeded()
                 isLateNight = Self.isLateNightHour()
@@ -373,7 +374,7 @@ struct ClippyiPadRootView: View {
             // 3. Checklist Items OR Empty State
             if store.hasItems {
                 Section {
-                    ForEach(store.items) { item in
+                    ForEach(store.visibleItems()) { item in
                         iPadChecklistRow(
                             item: item,
                             accentColor: theme.accent,
@@ -413,15 +414,30 @@ struct ClippyiPadRootView: View {
                             }
                             .tint(theme.accent)
                         }
+                        .contextMenu {
+                            Menu("Due", systemImage: "calendar") {
+                                let today = DayKey.make(Date())
+                                Button("Today") { store.setDueDay(item.id, today) }
+                                Button("Tomorrow") { store.setDueDay(item.id, DayKey.adding(days: 1, to: today)) }
+                                Button("In a week") { store.setDueDay(item.id, DayKey.adding(days: 7, to: today)) }
+                                Button("No date") { store.setDueDay(item.id, nil) }
+                            }
+                            Menu("Repeat", systemImage: "repeat") {
+                                ForEach(TaskRecurrence.allCases) { option in
+                                    Button(option.displayName) { store.setRecurrence(item.id, option) }
+                                }
+                                Button("Off") { store.setRecurrence(item.id, nil) }
+                            }
+                        }
                     }
                 } footer: {
                     HStack(spacing: 12) {
-                        if store.completedCount > 0 {
+                        if store.clearableCount > 0 {
                             Button {
                                 confirmingClearAll = false
                                 store.clearCompleted()
                             } label: {
-                                Text("Clear done (\(store.completedCount))")
+                                Text("Clear done (\(store.clearableCount))")
                                     .font(.footnote.weight(.semibold))
                                     .foregroundStyle(theme.accent)
                             }
@@ -829,13 +845,16 @@ struct ClippyiPadRootView: View {
                 guard !question.isEmpty else { return }
                 draftText = ""
                 dailyStats.resetIfNeeded()
+                let due = store.dueCounts()
                 let answer = ClippyQueryEngine.answer(
                     question: question,
                     calendarAuthorized: false,
                     meetings: [],
                     openTasksCount: store.openCount,
                     completedTodayCount: dailyStats.stats.tasksCompleted,
-                    focusSecondsToday: dailyStats.stats.focusSeconds
+                    focusSecondsToday: dailyStats.stats.focusSeconds,
+                    overdueCount: due.overdue,
+                    dueTodayCount: due.today
                 )
                 let detail = answer.needsCalendarPermission
                     ? "Calendar Q&A is available on Mac. On iPad try \"? tasks\"!"
@@ -850,7 +869,7 @@ struct ClippyiPadRootView: View {
             }
         }
 
-        let added = store.addFromRawInput(raw)
+        let added = store.addFromRawInput(raw, detectsSchedule: !forceAsTask)
         guard !added.isEmpty else { return }
         draftText = ""
         triggerReaction(.added(added.count))
@@ -895,7 +914,9 @@ struct ClippyiPadRootView: View {
     private func toggleTodo(_ item: TodoItem) {
         let wasCompleted = item.isCompleted
         store.toggle(item.id)
-        if !wasCompleted {
+        if wasCompleted {
+            dailyStats.recordTaskReopened(completedAt: item.completedAt)
+        } else {
             dailyStats.recordTaskCompleted()
             if store.openCount == 0 && store.hasItems {
                 triggerReaction(.allDone)
@@ -1385,9 +1406,25 @@ private struct iPadChecklistRow: View {
                     .onTapGesture(count: 2) {
                         onBeginEdit()
                     }
+
+                if let scheduleLabel {
+                    Label(scheduleLabel, systemImage: item.recurrence == nil ? "calendar" : "repeat")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(isOverdue ? Color.red : accentColor)
+                        .fixedSize()
+                }
             }
         }
         .padding(.vertical, 2)
+    }
+
+    private var isOverdue: Bool { item.isOverdue(today: DayKey.make(Date())) }
+
+    private var scheduleLabel: String? {
+        let due = item.isCompleted
+            ? nil
+            : item.dueDay.map { TaskScheduler.label(for: $0, today: DayKey.make(Date())) }
+        return due ?? item.recurrence?.displayName
     }
 }
 

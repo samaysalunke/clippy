@@ -64,6 +64,8 @@ public enum MeetingFlowFormatter {
     public static func buildMorningKickoff(
         todayMeetings: [UpcomingMeeting],
         openTasksCount: Int,
+        overdueCount: Int = 0,
+        dueTodayCount: Int = 0,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> MorningKickoffContent? {
@@ -74,7 +76,10 @@ public enum MeetingFlowFormatter {
         let taskCount = max(0, openTasksCount)
         guard !remainingToday.isEmpty || taskCount > 0 else { return nil }
 
-        let taskPhrase = taskCount == 1 ? "1 open task" : "\(taskCount) open tasks"
+        var taskPhrase = taskCount == 1 ? "1 open task" : "\(taskCount) open tasks"
+        if let duePhrase = duePhrase(overdue: overdueCount, today: dueTodayCount) {
+            taskPhrase += " (\(duePhrase))"
+        }
         let detail: String
 
         if let first = remainingToday.first {
@@ -93,6 +98,14 @@ public enum MeetingFlowFormatter {
         }
 
         return MorningKickoffContent(title: "Good morning!", detail: detail)
+    }
+
+    /// "1 overdue, 2 due today", or nil when nothing is due.
+    public static func duePhrase(overdue: Int, today: Int) -> String? {
+        var parts: [String] = []
+        if overdue > 0 { parts.append("\(overdue) overdue") }
+        if today > 0 { parts.append("\(today) due today") }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
     public static func followUpTaskText(for meeting: UpcomingMeeting) -> String {

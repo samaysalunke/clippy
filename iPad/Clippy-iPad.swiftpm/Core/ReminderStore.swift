@@ -72,6 +72,18 @@ public final class ReminderStore {
         return item
     }
 
+    /// Restores reminders that are still in the future; past ones would all fire at once.
+    @discardableResult
+    public func merge(_ imported: [ReminderItem], now: Date = Date()) -> Int {
+        var known = Set(items.map(\.id))
+        let missing = imported.filter { !$0.isFired && $0.fireDate > now && known.insert($0.id).inserted }
+        guard !missing.isEmpty else { return 0 }
+        items.append(contentsOf: missing)
+        items.sort { $0.fireDate < $1.fireDate }
+        save()
+        return missing.count
+    }
+
     public func dueItems(at now: Date = Date()) -> [ReminderItem] {
         items.filter { !$0.isFired && $0.fireDate <= now }
     }

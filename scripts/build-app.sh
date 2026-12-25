@@ -6,8 +6,8 @@ cd "$ROOT_DIR"
 
 APP_NAME="Clippy"
 BUNDLE_ID="com.samaysalunke.clippy"
-VERSION="${CLIPPY_VERSION:-2.2.0}"
-BUILD_NUMBER="${CLIPPY_BUILD_NUMBER:-10}"
+VERSION="${CLIPPY_VERSION:-2.3.0}"
+BUILD_NUMBER="${CLIPPY_BUILD_NUMBER:-11}"
 GITHUB_REPO="${CLIPPY_GITHUB_REPO:-samaysalunke/clippy}"
 SIGN_IDENTITY="${CLIPPY_SIGN_IDENTITY:--}"
 BUILD_DIR="$ROOT_DIR/build"
@@ -92,7 +92,8 @@ if [[ "$SIGN_IDENTITY" == "-" ]]; then
     codesign --force --deep --sign - "$APP_BUNDLE"
 elif [[ "$SIGN_IDENTITY" == "Developer ID"* ]]; then
     echo "==> Code signing with Developer ID ($SIGN_IDENTITY)..."
-    codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+    codesign --force --deep --options runtime --timestamp \
+        --entitlements "$ROOT_DIR/scripts/Clippy.entitlements" --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
 else
     echo "==> Code signing with identity ($SIGN_IDENTITY)..."
     codesign --force --deep --sign "$SIGN_IDENTITY" "$APP_BUNDLE"

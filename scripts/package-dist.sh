@@ -20,6 +20,22 @@ fi
 echo "==> 1/4 Building & signing Clippy.app for macOS..."
 "$ROOT_DIR/scripts/build-app.sh"
 
+# Notarize when a Developer ID identity and a stored notarytool profile are supplied:
+#   CLIPPY_SIGN_IDENTITY="Developer ID Application: …" CLIPPY_NOTARY_PROFILE=clippy ./scripts/package-dist.sh
+NOTARY_PROFILE="${CLIPPY_NOTARY_PROFILE:-}"
+if [[ -n "$NOTARY_PROFILE" ]]; then
+    if [[ "${CLIPPY_SIGN_IDENTITY:-}" != "Developer ID"* ]]; then
+        echo "Error: notarization needs CLIPPY_SIGN_IDENTITY set to a Developer ID identity" >&2
+        exit 1
+    fi
+    echo "==> Notarizing Clippy.app..."
+    NOTARY_ZIP="$BUILD_DIR/notarize.zip"
+    ditto -c -k --keepParent "$APP_BUNDLE" "$NOTARY_ZIP"
+    xcrun notarytool submit "$NOTARY_ZIP" --keychain-profile "$NOTARY_PROFILE" --wait
+    xcrun stapler staple "$APP_BUNDLE"
+    rm -f "$NOTARY_ZIP"
+fi
+
 mkdir -p "$DIST_DIR"
 rm -rf "$DMG_STAGING" "$DIST_DIR/Clippy-macOS.zip" "$DIST_DIR/Clippy-macOS.zip.sha256" \
        "$IPAD_DIST" "$DIST_DIR/Clippy-iPad.swiftpm.zip" "$TMP_ICONSET"
@@ -40,6 +56,12 @@ if [[ "$SKIP_DMG" == "false" ]]; then
         -ov \
         -format UDZO \
         "$DIST_DIR/Clippy-macOS.dmg" >/dev/null
+    if [[ -n "$NOTARY_PROFILE" ]]; then
+        echo "==> Notarizing DMG..."
+        codesign --force --timestamp --sign "$CLIPPY_SIGN_IDENTITY" "$DIST_DIR/Clippy-macOS.dmg"
+        xcrun notarytool submit "$DIST_DIR/Clippy-macOS.dmg" --keychain-profile "$NOTARY_PROFILE" --wait
+        xcrun stapler staple "$DIST_DIR/Clippy-macOS.dmg"
+    fi
     rm -rf "$DMG_STAGING"
 else
     echo "==> 3/4 Preparing DMG staging folder ($DMG_STAGING)..."

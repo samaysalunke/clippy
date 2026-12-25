@@ -16,7 +16,7 @@ struct SettingsInlineView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Compact Appearance | General | AI switcher so every control fits cleanly with zero clipping
+            // Compact Appearance | General | AI | Data switcher so every control fits cleanly with zero clipping
             HStack(spacing: 4) {
                 ForEach(SettingsTab.allCases) { tab in
                     let isSelected = coordinator.selectedSettingsTab == tab
@@ -62,6 +62,8 @@ struct SettingsInlineView: View {
                 generalTab
             case .ai:
                 AISettingsTabView(coordinator: coordinator)
+            case .data:
+                DataSettingsTabView(coordinator: coordinator)
             }
         }
         .padding(.horizontal, 16)

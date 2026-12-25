@@ -200,6 +200,8 @@ public enum ClippyQueryEngine {
         openTasksCount: Int,
         completedTodayCount: Int,
         focusSecondsToday: TimeInterval,
+        overdueCount: Int = 0,
+        dueTodayCount: Int = 0,
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> ClippyQueryAnswer {
@@ -226,7 +228,8 @@ public enum ClippyQueryEngine {
                 queryText: rawQuestion,
                 icon: .checkmark,
                 title: title,
-                detail: detail
+                detail: detail,
+                footnote: MeetingFlowFormatter.duePhrase(overdue: overdueCount, today: dueTodayCount)
             )
 
         case .help:

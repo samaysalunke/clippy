@@ -43,6 +43,34 @@ public final class TodoStore {
         items.count - openCount
     }
 
+    /// Completed one-off tasks. Repeating tasks are excluded because clearing them would end the repeat.
+    public var clearableCount: Int {
+        items.filter { $0.isCompleted && $0.recurrence == nil }.count
+    }
+
+    /// Hides repeating tasks finished on an earlier day until their next occurrence comes around.
+    public func visibleItems(now: Date = Date(), calendar: Calendar = .current) -> [TodoItem] {
+        items.filter { item in
+            guard item.isCompleted, item.recurrence != nil, let done = item.completedAt else { return true }
+            return calendar.isDate(done, inSameDayAs: now)
+        }
+    }
+
+    public func dueCounts(now: Date = Date(), calendar: Calendar = .current) -> (overdue: Int, today: Int) {
+        let today = DayKey.make(now, calendar: calendar)
+        let dueDays = items.filter { !$0.isCompleted }.compactMap(\.dueDay)
+        return (dueDays.filter { $0 < today }.count, dueDays.filter { $0 == today }.count)
+    }
+
+    /// Tags on open tasks, most used first.
+    public var openTags: [String] {
+        var counts: [String: Int] = [:]
+        for item in items where !item.isCompleted {
+            for tag in item.tags { counts[tag, default: 0] += 1 }
+        }
+        return counts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
+    }
+
     public var hasItems: Bool {
         !items.isEmpty
     }
@@ -56,12 +84,27 @@ public final class TodoStore {
     }
 
     @discardableResult
-    public func addFromRawInput(_ raw: String, now: Date = Date()) -> [TodoItem] {
+    public func addFromRawInput(
+        _ raw: String,
+        now: Date = Date(),
+        calendar: Calendar = .current,
+        detectsSchedule: Bool = true
+    ) -> [TodoItem] {
         let drafts = TodoInputParser.parseDrafts(raw)
         guard !drafts.isEmpty else { return [] }
 
-        let newItems = drafts.map {
-            TodoItem(text: $0.text, createdAt: now, isStarred: $0.isStarred)
+        let newItems = drafts.map { draft in
+            let parsed = detectsSchedule
+                ? TaskScheduleParser.parse(draft.text, now: now, calendar: calendar)
+                : TaskScheduleParser.Result(text: draft.text)
+            return TodoItem(
+                text: parsed.text,
+                createdAt: now,
+                isStarred: draft.isStarred,
+                lastResetDateKey: parsed.recurrence == .daily ? Self.dayKey(for: now, calendar: calendar) : nil,
+                recurrence: parsed.recurrence,
+                dueDay: parsed.dueDay
+            )
         }
         items.append(contentsOf: newItems)
         save()
@@ -88,16 +131,65 @@ public final class TodoStore {
     }
 
     public func toggleDailyHabit(_ id: UUID, now: Date = Date(), calendar: Calendar = .current) {
+        guard let item = items.first(where: { $0.id == id }) else { return }
+        setRecurrence(id, item.isDailyHabit ? nil : .daily, now: now, calendar: calendar)
+    }
+
+    public func setRecurrence(
+        _ id: UUID,
+        _ recurrence: TaskRecurrence?,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) {
         guard let index = items.firstIndex(where: { $0.id == id }) else { return }
-        items[index].isDailyHabit.toggle()
-        if items[index].isDailyHabit {
-            items[index].lastResetDateKey = Self.dayKey(for: now, calendar: calendar)
-        } else {
-            items[index].lastResetDateKey = nil
+        items[index].recurrence = recurrence
+        items[index].lastResetDateKey = recurrence == .daily ? Self.dayKey(for: now, calendar: calendar) : nil
+        if recurrence == .daily {
+            // A daily task is always about today, so a leftover date would only read as overdue.
+            items[index].dueDay = nil
+        } else if let recurrence, items[index].dueDay == nil {
+            items[index].dueDay = TaskScheduler.firstDueDay(
+                for: recurrence,
+                today: DayKey.make(now, calendar: calendar),
+                calendar: calendar
+            )
         }
+        items[index].recurrenceAnchorDay = recurrence == .monthly
+            ? items[index].dueDay.map(DayKey.dayOfMonth)
+            : nil
         save()
     }
 
+    /// Sets or clears the due day. Clearing it also ends any date-based repeat, which needs a date.
+    public func setDueDay(_ id: UUID, _ dueDay: String?) {
+        guard let index = items.firstIndex(where: { $0.id == id }) else { return }
+        // Daily tasks have no date to clear.
+        if dueDay == nil, items[index].recurrence == .daily { return }
+        items[index].dueDay = dueDay
+        if dueDay == nil || items[index].recurrence == .daily {
+            items[index].recurrence = nil
+            items[index].lastResetDateKey = nil
+        }
+        items[index].recurrenceAnchorDay = items[index].recurrence == .monthly
+            ? dueDay.map(DayKey.dayOfMonth)
+            : nil
+        save()
+    }
+
+    /// Adds tasks whose id isn't already present. Existing tasks are never modified.
+    @discardableResult
+    public func merge(_ imported: [TodoItem]) -> Int {
+        var known = Set(items.map(\.id))
+        let missing = imported.filter { known.insert($0.id).inserted }
+        guard !missing.isEmpty else { return 0 }
+        recordUndoSnapshot(label: "Imported \(missing.count)")
+        items.append(contentsOf: missing)
+        resetDailyHabitsIfNeeded()
+        save()
+        return missing.count
+    }
+
+    /// Reopens repeating tasks whose next occurrence has arrived.
     public func resetDailyHabitsIfNeeded(now: Date = Date(), calendar: Calendar = .current) {
         let todayKey = Self.dayKey(for: now, calendar: calendar)
         var didChange = false
@@ -109,6 +201,31 @@ public final class TodoStore {
                 items[index].completedAt = nil
             }
             items[index].lastResetDateKey = todayKey
+            didChange = true
+        }
+
+        let today = DayKey.make(now, calendar: calendar)
+        for index in items.indices where items[index].isCompleted {
+            guard let recurrence = items[index].recurrence, recurrence != .daily,
+                  let completedAt = items[index].completedAt else { continue }
+            let completedDay = DayKey.make(completedAt, calendar: calendar)
+            let anchorDay = items[index].recurrenceAnchorDay
+            func next(after day: String) -> String {
+                TaskScheduler.nextOccurrence(
+                    after: day, recurrence: recurrence, anchorDay: anchorDay, calendar: calendar
+                )
+            }
+
+            // Step from the due day so the weekday/date is kept even when finished late.
+            var upcoming = next(after: items[index].dueDay ?? completedDay)
+            while upcoming <= completedDay { upcoming = next(after: upcoming) }
+            guard upcoming <= today else { continue }
+            // After a long absence show only the latest missed occurrence.
+            while next(after: upcoming) <= today { upcoming = next(after: upcoming) }
+
+            items[index].isCompleted = false
+            items[index].completedAt = nil
+            items[index].dueDay = upcoming
             didChange = true
         }
 
@@ -131,12 +248,19 @@ public final class TodoStore {
         return true
     }
 
-    /// Stable-sorts starred open items first, then regular open items, then completed items.
-    public func sortCompletedToBottom() {
+    /// Stable-sorts starred open items first, then items due today or earlier (oldest first),
+    /// then other open items, then completed items.
+    public func sortCompletedToBottom(now: Date = Date(), calendar: Calendar = .current) {
+        let today = DayKey.make(now, calendar: calendar)
+        func isDue(_ item: TodoItem) -> Bool { item.dueDay.map { $0 <= today } ?? false }
+
         let starredOpen = items.filter { !$0.isCompleted && $0.isStarred }
         let regularOpen = items.filter { !$0.isCompleted && !$0.isStarred }
+        let dueOpen = regularOpen.filter(isDue).enumerated()
+            .sorted { ($0.element.dueDay ?? "", $0.offset) < ($1.element.dueDay ?? "", $1.offset) }
+            .map(\.element)
         let completed = items.filter(\.isCompleted)
-        let sorted = starredOpen + regularOpen + completed
+        let sorted = starredOpen + dueOpen + regularOpen.filter { !isDue($0) } + completed
         guard sorted != items else { return }
         items = sorted
         save()
@@ -161,10 +285,10 @@ public final class TodoStore {
     }
 
     public func clearCompleted() {
-        let count = completedCount
+        let count = clearableCount
         guard count > 0 else { return }
         recordUndoSnapshot(label: "Cleared \(count) done")
-        items.removeAll { $0.isCompleted }
+        items.removeAll { $0.isCompleted && $0.recurrence == nil }
         save()
     }
 
@@ -219,7 +343,7 @@ public final class TodoStore {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             items = try decoder.decode([TodoItem].self, from: data)
-            if items.contains(where: \.isDailyHabit) {
+            if items.contains(where: { $0.recurrence != nil }) {
                 resetDailyHabitsIfNeeded()
             }
         } catch {

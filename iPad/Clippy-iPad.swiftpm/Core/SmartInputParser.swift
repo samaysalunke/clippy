@@ -97,6 +97,14 @@ public enum SmartInputParser {
             }
         }
 
+        // "… at 5pm tomorrow": set the day aside, then parse what's left as a clock time.
+        let dayFirst = TaskScheduleParser.parse(remainder, now: now, calendar: calendar)
+        var requestedDay: String?
+        if let day = dayFirst.dueDay, dayFirst.recurrence == nil {
+            requestedDay = day
+            remainder = dayFirst.text
+        }
+
         // Case 1: Relative duration ("in 15m check oven", "in 1h 30m leave")
         if remainder.lowercased().hasPrefix("in ") {
             let afterIn = String(remainder.dropFirst(3)).trimmingCharacters(in: .whitespaces)
@@ -121,17 +129,45 @@ public enum SmartInputParser {
                 let cleanText = stripLeadingTo(textPart)
                 if !cleanText.isEmpty || hasExplicitRemindPrefix {
                     let finalText = cleanText.isEmpty ? "Reminder" : cleanText
-                    return (fireDate, finalText)
+                    return move(fireDate, finalText, to: requestedDay, now: now, calendar: calendar)
                 }
             }
 
             // Support trailing time after "remind me ... at 4pm" or "remind me ... in 20m"
             if hasExplicitRemindPrefix, let trailing = parseTrailingTimeExpression(remainder, now: now, calendar: calendar) {
-                return trailing
+                return move(trailing.fireDate, trailing.text, to: requestedDay, now: now, calendar: calendar)
             }
         }
 
         return nil
+    }
+
+    /// Moves a clock time onto the requested day, also accepting the day inside the text
+    /// ("call mom tomorrow at 5pm"). Leaves the reminder alone if that moment has already passed.
+    private static func move(
+        _ fireDate: Date,
+        _ text: String,
+        to requestedDay: String?,
+        now: Date,
+        calendar: Calendar
+    ) -> (fireDate: Date, text: String) {
+        var day = requestedDay
+        var cleanText = text
+        if day == nil {
+            let parsed = TaskScheduleParser.parse(text, now: now, calendar: calendar)
+            if parsed.recurrence == nil, let due = parsed.dueDay {
+                day = due
+                cleanText = parsed.text
+            }
+        }
+        guard let day, let dayDate = DayKey.date(day, calendar: calendar) else { return (fireDate, text) }
+        let time = calendar.dateComponents([.hour, .minute], from: fireDate)
+        guard let moved = calendar.date(
+            bySettingHour: time.hour ?? 9, minute: time.minute ?? 0, second: 0, of: dayDate
+        ), moved > now else {
+            return (fireDate, cleanText)
+        }
+        return (moved, cleanText)
     }
 
     private static func parseTrailingTimeExpression(
