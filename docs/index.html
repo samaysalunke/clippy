@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Clippy — Tasks and focus, one keystroke away on Mac</title>
-  <meta name="description" content="Press ⌥P anywhere on Mac to jot quick tasks, start ambient focus timers, and get gentle on-screen nudges — without leaving your window. Free for macOS 14+ and iPad." />
+  <meta name="description" content="Press ⌥P anywhere on Mac and type tasks, due dates, repeats, reminders and focus timers in plain words, without leaving your window. Free for macOS 14+ and iPad." />
   <meta name="theme-color" content="#F3F6FB" />
 
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -14,11 +14,11 @@
   <meta property="og:url" content="https://samaysalunke.github.io/clippy/" />
   <meta property="og:site_name" content="Clippy" />
   <meta property="og:title" content="Clippy — Tasks and focus, one keystroke away on Mac" />
-  <meta property="og:description" content="Press ⌥P anywhere on Mac to jot quick tasks, start ambient focus timers, and get gentle on-screen nudges — without leaving your window." />
+  <meta property="og:description" content="Press ⌥P anywhere on Mac and type tasks, due dates, repeats, reminders and focus timers in plain words, without leaving your window." />
 
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content="Clippy — Tasks and focus, one keystroke away on Mac" />
-  <meta name="twitter:description" content="Press ⌥P anywhere on Mac to jot quick tasks, start ambient focus timers, and get gentle on-screen nudges — without leaving your window." />
+  <meta name="twitter:description" content="Press ⌥P anywhere on Mac and type tasks, due dates, repeats, reminders and focus timers in plain words, without leaving your window." />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -993,6 +993,138 @@
       text-decoration-color: rgba(100, 116, 139, 0.65);
     }
 
+    .task-filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      padding: 9px 13px 0;
+    }
+
+    .filter-pill {
+      border: 0;
+      border-radius: 999px;
+      background: var(--hud-field);
+      color: var(--hud-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      padding: 3px 9px;
+      transition: background-color 150ms ease;
+    }
+
+    .filter-pill:hover {
+      background: var(--accent-soft);
+    }
+
+    .filter-pill[aria-pressed="true"] {
+      background: var(--cta-bg);
+      color: #FFFFFF;
+    }
+
+    .task-tag {
+      color: var(--accent-ink);
+    }
+
+    .task-due {
+      flex-shrink: 0;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-ink);
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 2px 7px;
+    }
+
+    .desktop-stage[data-appearance="dark"] .task-tag,
+    .desktop-stage[data-appearance="dark"] .task-due {
+      color: var(--accent-top);
+    }
+
+    .tasks-empty {
+      padding: 14px 6px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--hud-muted);
+    }
+
+    /* ── What it understands ─────────────────────────────────────────────── */
+    .features-section {
+      border-top: 1px solid var(--hairline);
+      padding-block: clamp(3.25rem, 6vw, 4.75rem);
+    }
+
+    .features-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+      gap: clamp(2.25rem, 5vw, 4.5rem);
+      align-items: start;
+    }
+
+    .phrase-list,
+    .extras-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .phrase-list li,
+    .extras-list li {
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .phrase-btn {
+      width: 100%;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.3rem 1.25rem;
+      flex-wrap: wrap;
+      padding: 0.95rem 0.35rem;
+      border: 0;
+      background: transparent;
+      text-align: left;
+      color: var(--ink);
+      transition: background-color 150ms ease;
+    }
+
+    .phrase-btn:hover {
+      background: var(--accent-soft);
+    }
+
+    .phrase-typed {
+      font-family: var(--font-macos);
+      font-size: 1.02rem;
+      font-weight: 600;
+    }
+
+    .phrase-result {
+      font-size: 0.93rem;
+      color: var(--ink-secondary);
+    }
+
+    .extras-list li {
+      padding: 0.95rem 0;
+    }
+
+    .extras-list h3 {
+      margin: 0 0 0.2rem;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .extras-list p {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--ink-secondary);
+    }
+
+    .features-note {
+      margin: 1.5rem 0 0;
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+    }
+
     .overlay-footer {
       padding: 7px 13px;
       border-top: 1px solid var(--hud-divider);
@@ -1195,8 +1327,8 @@
 
     .badge-button {
       position: relative;
-      width: 74px;
-      height: 74px;
+      width: 56px;
+      height: 56px;
       border: 0;
       padding: 0;
       background: transparent;
@@ -1217,8 +1349,8 @@
     .badge-ring-svg {
       position: absolute;
       inset: 0;
-      width: 74px;
-      height: 74px;
+      width: 56px;
+      height: 56px;
       transform: rotate(-90deg);
       pointer-events: none;
     }
@@ -1246,8 +1378,8 @@
     }
 
     .badge-glass {
-      width: 62px;
-      height: 62px;
+      width: 46px;
+      height: 46px;
       border-radius: 50%;
       background: rgba(255, 255, 255, 0.84);
       backdrop-filter: blur(22px) saturate(180%);
@@ -1265,19 +1397,19 @@
     }
 
     .badge-avatar-slot {
-      width: 38px;
-      height: 38px;
+      width: 28px;
+      height: 28px;
       display: grid;
       place-items: center;
     }
 
     .badge-count {
       position: absolute;
-      top: 1px;
-      right: 1px;
-      min-width: 21px;
-      height: 21px;
-      padding: 0 5.5px;
+      top: -2px;
+      right: -2px;
+      min-width: 19px;
+      height: 19px;
+      padding: 0 4.5px;
       border-radius: 999px;
       background: var(--cta-bg);
       color: #FFFFFF;
@@ -1300,7 +1432,7 @@
 
     .badge-timer-pill {
       position: absolute;
-      bottom: 2px;
+      bottom: -4px;
       left: 50%;
       transform: translateX(-50%);
       padding: 2px 7.5px;
@@ -1687,6 +1819,10 @@
 
     /* ── Responsive Breakpoints ──────────────────────────────────────────── */
     @media (max-width: 1020px) {
+      .features-grid {
+        grid-template-columns: 1fr;
+      }
+
       .hero-grid {
         grid-template-columns: 1fr;
         gap: 2.5rem;
@@ -1792,10 +1928,11 @@
     </a>
 
     <div class="topbar-right">
+      <a class="topbar-link" href="#features">What it does</a>
       <a class="topbar-link" href="#install">How to install</a>
       <span class="version-chip" aria-label="Latest version">
         <span class="version-dot" aria-hidden="true"></span>
-        <span id="nav-version">v2.1.2</span>
+        <span id="nav-version">v2.3.0</span>
       </span>
     </div>
   </header>
@@ -1806,7 +1943,7 @@
         <div class="hero-copy">
           <h1>Jot tasks and focus without leaving your window.</h1>
           <p class="hero-sub">
-            Press <kbd class="inline-kbd">⌥P</kbd> anywhere on Mac to capture quick tasks, start ambient focus timers, and get gentle on-screen nudges — right over whatever you're doing.
+            Press <kbd class="inline-kbd">⌥P</kbd> anywhere on Mac and type what's on your mind. Clippy turns plain words into tasks, due dates, reminders and focus timers, right over whatever you're doing.
           </p>
 
           <div class="cta-block">
@@ -1825,9 +1962,9 @@
             </a>
 
             <p class="release-meta">
-              <span id="release-version">v2.1.2</span>
+              <span id="release-version">v2.3.0</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span id="release-size">1.3 MB</span>
+              <span id="release-size">2.1 MB</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span>macOS 14+ Apple Silicon</span>
               <span class="meta-sep" aria-hidden="true">·</span>
@@ -1906,9 +2043,9 @@
                       type="text"
                       class="quickadd-input"
                       id="quickadd-input"
-                      placeholder='Task, "25m focus", or "in 15m call Alex"…'
+                      placeholder='Try "Pay rent friday #home"'
                       autocomplete="off"
-                      aria-label="Try typing a task or timer"
+                      aria-label="Try typing a task, date, reminder or timer"
                     />
                     <button type="submit" class="quickadd-submit" id="quickadd-submit" disabled>Add</button>
                   </form>
@@ -1965,6 +2102,8 @@
                   </div>
                   <div id="reminders-list"></div>
                 </div>
+
+                <div class="task-filters" id="task-filters" role="group" aria-label="Filter tasks"></div>
 
                 <div class="overlay-tasks" id="task-list" role="list" aria-label="Sample interactive checklist"></div>
 
@@ -2037,6 +2176,44 @@
       </div>
     </section>
 
+    <section class="container features-section" id="features" aria-labelledby="features-heading">
+      <div class="install-header">
+        <h2 id="features-heading">Type it the way you'd say it.</h2>
+        <p>No date pickers or forms. Pick a line to try it in the preview above.</p>
+      </div>
+
+      <div class="features-grid">
+        <ul class="phrase-list" id="phrase-list">
+          <li><button type="button" class="phrase-btn"><span class="phrase-typed">Send deck by friday #work</span><span class="phrase-result">A due date and a tag</span></button></li>
+          <li><button type="button" class="phrase-btn"><span class="phrase-typed">Pay rent jan 1 every month</span><span class="phrase-result">Comes back every month</span></button></li>
+          <li><button type="button" class="phrase-btn"><span class="phrase-typed">Standup every weekday</span><span class="phrase-result">Monday to Friday</span></button></li>
+          <li><button type="button" class="phrase-btn"><span class="phrase-typed">in 20m check the oven</span><span class="phrase-result">A nudge in 20 minutes</span></button></li>
+          <li><button type="button" class="phrase-btn"><span class="phrase-typed">25m deep work</span><span class="phrase-result">A focus timer with a live ring</span></button></li>
+        </ul>
+
+        <ul class="extras-list">
+          <li>
+            <h3>Knows your next meeting</h3>
+            <p>Connect Apple Calendar for reminders and a one-click join, or ask <span class="inline-token">? free at 3pm</span>.</p>
+          </li>
+          <li>
+            <h3>Shows how your week went</h3>
+            <p>Insights keeps your streak, finished tasks and focus time for the last seven days.</p>
+          </li>
+          <li>
+            <h3>Keeps your tasks on your Mac</h3>
+            <p>There's no account. Export a backup or copy your list as Markdown whenever you like.</p>
+          </li>
+          <li>
+            <h3>AI only if you want it</h3>
+            <p>It's off until you add your own key, or point it at a local Ollama model.</p>
+          </li>
+        </ul>
+      </div>
+
+      <p class="features-note">On iPad you get tasks, dates, repeats, reminders and focus timers. Calendar, Insights, backup and AI are Mac only for now.</p>
+    </section>
+
     <section class="container install-section" id="install" aria-labelledby="install-heading">
       <div class="install-header">
         <h2 id="install-heading">Up and running in a minute.</h2>
@@ -2060,7 +2237,7 @@
             <h3>Press <kbd class="inline-kbd">⌥P</kbd> anywhere</h3>
           </div>
           <p>
-            Jot a task, type <span class="inline-token">25m focus</span> for a calm countdown, or check off what's done — then hit Return to get right back to work.
+            Type a task and hit Return. Clippy saves it, hides, and puts you right back where you were.
           </p>
         </li>
 
@@ -2070,7 +2247,7 @@
             <h3>Updates automatically</h3>
           </div>
           <p>
-            Whenever new features drop, Clippy quietly offers a one-click update right inside the app — no redownloading needed.
+            When there's a new version, Clippy offers a one-click update inside the app. No redownloading.
           </p>
         </li>
       </ol>
@@ -2261,12 +2438,13 @@
         },
         reminders: [],
         tasks: [
-          { id: 1, text: "Send weekend photos to Maya", done: false },
-          { id: 2, text: "Reply to Dr. Patel's office", done: false },
-          { id: 3, text: "Book Friday train tickets", done: false },
+          { id: 1, text: "Send invoice #work", done: false, due: 0 },
+          { id: 2, text: "Reply to Dr. Patel's office", done: false, due: 1 },
+          { id: 3, text: "Water the plants #home", done: false, repeat: "Daily" },
           { id: 4, text: "Pick up espresso beans", done: true }
         ],
-        nextTaskId: 5
+        nextTaskId: 5,
+        filter: "all"
       };
 
       let reactionTimeout = null;
@@ -2441,7 +2619,116 @@
           return { kind: "reminder", fireDate: fire, text: atMatch[4].trim().replace(/^to\s+/i, "") };
         }
 
-        return { kind: "task", text: line };
+        return parseSchedule(line);
+      }
+
+      const DAY_NAMES = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+      const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+
+      /* Small preview version of TaskScheduleParser.swift. `due` is days from today. */
+      function parseSchedule(line) {
+        const now = new Date();
+        let text = line;
+        let tags = "";
+        let due = null;
+        let repeat = null;
+        const tagMatch = text.match(/^(.*?)((?:\s+#[a-z][\w-]*)+)$/i);
+        if (tagMatch) { text = tagMatch[1]; tags = tagMatch[2]; }
+
+        function detach(rest) {
+          return !/(?:^|\s)(?:for|of|the|a|about|until|from|since|before|after|at|in|to|with|and|this|last|my|black|good)$|:$/i.test(rest);
+        }
+        function untilDay(index, includeToday) {
+          const delta = (index - now.getDay() + 7) % 7;
+          return delta === 0 && !includeToday ? 7 : delta;
+        }
+
+        for (let pass = 0; pass < 2; pass += 1) {
+          let m = text.match(/^(.+?)\s+(?:every\s+(day|weekday|week|month|sunday|monday|tuesday|wednesday|thursday|friday|saturday)|(daily|weekly|monthly))$/i);
+          if (!repeat && m && detach(m[1])) {
+            const unit = (m[2] || m[3]).toLowerCase();
+            const dayIndex = DAY_NAMES.indexOf(unit);
+            text = m[1];
+            if (unit === "day" || unit === "daily") repeat = "Daily";
+            else if (unit === "weekday") repeat = "Weekdays";
+            else if (unit === "month" || unit === "monthly") repeat = "Monthly";
+            else repeat = "Weekly";
+            if (dayIndex >= 0 && due === null) due = untilDay(dayIndex, true);
+          }
+
+          m = text.match(/^(.+?)\s+(?:(?:due|by|on)\s+)?(today|tomorrow|sunday|monday|tuesday|wednesday|thursday|friday|saturday|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2}))$/i);
+          if (due === null && m && detach(m[1])) {
+            const word = m[2].toLowerCase();
+            let found = null;
+            if (word === "today") found = 0;
+            else if (word === "tomorrow") found = 1;
+            else if (DAY_NAMES.indexOf(word) >= 0) found = untilDay(DAY_NAMES.indexOf(word), false);
+            else {
+              const month = MONTH_NAMES.indexOf(m[3].toLowerCase());
+              const today = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 12);
+              let target = new Date(now.getFullYear(), month, Number(m[4]), 12);
+              if (target < today) target = new Date(now.getFullYear() + 1, month, Number(m[4]), 12);
+              if (target.getMonth() === month) found = Math.round((target - today) / 86400000);
+            }
+            if (found !== null) { due = found; text = m[1]; }
+          }
+        }
+
+        if (due === null && repeat && repeat !== "Daily") {
+          due = repeat === "Weekdays" && now.getDay() === 6 ? 2 : (repeat === "Weekdays" && now.getDay() === 0 ? 1 : 0);
+        }
+        return { kind: "task", text: text + tags, due: due, repeat: repeat };
+      }
+
+      function dueLabel(days) {
+        if (days === 0) return "Today";
+        if (days === 1) return "Tomorrow";
+        const date = new Date();
+        date.setDate(date.getDate() + days);
+        return date.toLocaleDateString("en-US", days < 7 ? { weekday: "short" } : { month: "short", day: "numeric" });
+      }
+
+      function scheduleLabel(item) {
+        const hasDue = typeof item.due === "number";
+        if (item.repeat && hasDue) return "↻ " + dueLabel(item.due);
+        if (item.repeat) return "↻ " + item.repeat;
+        return hasDue ? dueLabel(item.due) : "";
+      }
+
+      function tagsIn(text) {
+        return (text.match(/#[a-z][\w-]*/gi) || []).map(function (tag) { return tag.toLowerCase(); });
+      }
+
+      function matchesFilter(item) {
+        if (state.filter === "all") return true;
+        if (state.filter === "today") return item.repeat === "Daily" || item.due === 0;
+        return tagsIn(item.text).indexOf(state.filter) >= 0;
+      }
+
+      function renderFilters() {
+        const open = state.tasks.filter(function (item) { return !item.done; });
+        const tags = [];
+        open.forEach(function (item) {
+          tagsIn(item.text).forEach(function (tag) { if (tags.indexOf(tag) < 0) tags.push(tag); });
+        });
+        if (state.filter.charAt(0) === "#" && tags.indexOf(state.filter) < 0) state.filter = "all";
+        const dueToday = open.filter(function (item) { return item.repeat === "Daily" || item.due === 0; }).length;
+
+        taskFilters.textContent = "";
+        [["all", "All"], ["today", dueToday ? "Today " + dueToday : "Today"]]
+          .concat(tags.slice(0, 3).map(function (tag) { return [tag, tag]; }))
+          .forEach(function (entry) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "filter-pill";
+            btn.textContent = entry[1];
+            btn.setAttribute("aria-pressed", state.filter === entry[0] ? "true" : "false");
+            btn.addEventListener("click", function () {
+              state.filter = state.filter === entry[0] ? "all" : entry[0];
+              renderTasks();
+            });
+            taskFilters.appendChild(btn);
+          });
       }
 
       function formatClock(sec) {
@@ -2486,6 +2773,7 @@
       const bubbleTitle = document.getElementById("bubble-title");
       const bubbleSub = document.getElementById("bubble-sub");
       const taskList = document.getElementById("task-list");
+      const taskFilters = document.getElementById("task-filters");
       const footerSummary = document.getElementById("footer-summary");
       const clearDoneBtn = document.getElementById("clear-done-btn");
       const overlayFocus = document.getElementById("overlay-focus");
@@ -2559,7 +2847,7 @@
           focused: state.timer.active && !state.timer.paused
         });
         badgeAvatarSlot.innerHTML = renderAvatarSVG(state.avatarId, state.themeId, {
-          size: 38,
+          size: 28,
           dark: isDark,
           blinking: state.isBlinking,
           lookingUp: state.isHovered || state.bubbleOpen,
@@ -2620,8 +2908,16 @@
         const openCount = state.tasks.filter(function (item) { return !item.done; }).length;
         const doneCount = state.tasks.length - openCount;
 
+        renderFilters();
         taskList.innerHTML = "";
-        state.tasks.forEach(function (item) {
+        const shown = state.tasks.filter(matchesFilter);
+        if (shown.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "tasks-empty";
+          empty.textContent = state.filter === "today" ? "Nothing due today" : "Nothing here yet";
+          taskList.appendChild(empty);
+        }
+        shown.forEach(function (item) {
           const row = document.createElement("div");
           row.className = "task-row" + (item.done ? " is-done" : "");
           row.setAttribute("role", "listitem");
@@ -2639,7 +2935,13 @@
           const textBtn = document.createElement("button");
           textBtn.type = "button";
           textBtn.className = "task-text";
-          textBtn.textContent = item.text;
+          item.text.split(/(#[a-z][\w-]*)/i).forEach(function (part) {
+            if (!part) return;
+            const span = document.createElement("span");
+            span.textContent = part;
+            if (part.charAt(0) === "#") span.className = "task-tag";
+            textBtn.appendChild(span);
+          });
 
           function onToggle() {
             item.done = !item.done;
@@ -2655,6 +2957,13 @@
 
           row.appendChild(toggle);
           row.appendChild(textBtn);
+          const when = item.done ? "" : scheduleLabel(item);
+          if (when) {
+            const badge = document.createElement("span");
+            badge.className = "task-due";
+            badge.textContent = when;
+            row.appendChild(badge);
+          }
           taskList.appendChild(row);
         });
 
@@ -2754,11 +3063,23 @@
             "</svg>";
           smartChipText.textContent = "Remind at " + formatTimeOfDay(parsed.fireDate) + " — " + parsed.text;
           smartChip.classList.add("is-visible");
+        } else if (parsed.kind === "task" && (parsed.repeat || typeof parsed.due === "number")) {
+          quickaddSubmit.textContent = "Add";
+          smartChipIcon.innerHTML =
+            '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+            '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 10h18M8 2v4M16 2v4"/>' +
+            "</svg>";
+          smartChipText.textContent = [
+            typeof parsed.due === "number" ? "Due " + dueLabel(parsed.due) : "",
+            parsed.repeat || ""
+          ].filter(Boolean).join(" · ") + " — " + parsed.text;
+          smartChip.classList.add("is-visible");
         } else {
           quickaddSubmit.textContent = "Add";
           smartChip.classList.remove("is-visible");
         }
 
+        saveAsTaskBtn.textContent = parsed.kind === "task" ? "Keep as typed" : "Save as task";
         quickPresets.hidden = state.timer.active || parsed.kind !== "empty";
       }
 
@@ -2775,11 +3096,13 @@
         triggerReaction(formatDurationShort(seconds), false);
       }
 
-      function addTask(text) {
+      function addTask(text, due, repeat) {
         const clean = text.trim();
         if (!clean) return;
-        state.tasks.unshift({ id: state.nextTaskId++, text: clean, done: false });
+        state.tasks.unshift({ id: state.nextTaskId++, text: clean, done: false, due: due, repeat: repeat });
+        state.filter = "all";
         renderTasks();
+        taskList.scrollTop = 0;
         triggerReaction("+1", false);
       }
 
@@ -2788,8 +3111,10 @@
         const parsed = parseSmartInput(raw);
         if (parsed.kind === "empty") return;
 
-        if (forceTask || parsed.kind === "task") {
+        if (forceTask) {
           addTask(raw);
+        } else if (parsed.kind === "task") {
+          addTask(parsed.text, parsed.due, parsed.repeat);
         } else if (parsed.kind === "timer") {
           startTimer(parsed.seconds, parsed.label);
         } else if (parsed.kind === "reminder") {
@@ -2837,6 +3162,15 @@
         submitDraft(true);
       });
 
+      document.querySelectorAll(".phrase-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          quickaddInput.value = btn.querySelector(".phrase-typed").textContent;
+          renderSmartIntent();
+          clippyOverlay.scrollIntoView({ block: "center" });
+          quickaddInput.focus({ preventScroll: true });
+        });
+      });
+
       quickPresets.querySelectorAll(".preset-pill").forEach(function (pill) {
         pill.addEventListener("click", function () {
           const mins = parseInt(pill.getAttribute("data-mins"), 10);
@@ -2867,7 +3201,7 @@
       });
 
       clearDoneBtn.addEventListener("click", function () {
-        state.tasks = state.tasks.filter(function (x) { return !x.done; });
+        state.tasks = state.tasks.filter(function (x) { return !x.done || x.repeat; });
         renderTasks();
         triggerReaction("Cleared", true);
       });
@@ -2984,7 +3318,7 @@
       });
       openHashDisclosure();
 
-      /* Live GitHub release version & DMG size (silent fallback to v2.1.2 · 1.3 MB) */
+      /* Live GitHub release version & DMG size (silent fallback to v2.3.0 · 2.1 MB) */
       (function fetchLatestRelease() {
         if (typeof fetch !== "function") return;
         fetch("https://api.github.com/repos/samaysalunke/clippy/releases/latest", {
@@ -3013,7 +3347,7 @@
             }
           })
           .catch(function () {
-            /* Graceful silent fallback to v2.0.1 · 1.3 MB */
+            /* Graceful silent fallback to v2.3.0 · 2.1 MB */
           });
       })();
     })();
