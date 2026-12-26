@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Clippy — Tasks and focus, one keystroke away on Mac</title>
-  <meta name="description" content="Press ⌥P anywhere on Mac and type tasks, due dates, repeats, reminders and focus timers in plain words, without leaving your window. Free for macOS 14+ and iPad." />
+  <meta name="description" content="Press ⌥P anywhere on Mac and type tasks, due dates, repeats, reminders and focus timers in plain words, then plan your day around your meetings. Free for macOS 14+ and iPad." />
   <meta name="theme-color" content="#F3F6FB" />
 
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -1119,6 +1119,201 @@
       color: var(--ink-secondary);
     }
 
+    /* ── Plan my day ─────────────────────────────────────────────────────── */
+    .day-section .features-grid {
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    }
+
+    .plan-sample {
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.8);
+      border: 1px solid var(--hairline);
+      padding: 1rem 1.1rem 1.1rem;
+      font-family: var(--font-macos);
+    }
+
+    .plan-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 0.8rem;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .plan-hint {
+      font-size: 0.82rem;
+      font-weight: 400;
+      color: var(--ink-muted);
+    }
+
+    .plan-rows {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: grid;
+      gap: 5px;
+    }
+
+    .plan-row {
+      display: grid;
+      grid-template-columns: 4.6rem minmax(0, 1fr);
+      gap: 0.6rem;
+    }
+
+    .plan-time {
+      padding-top: 0.55rem;
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-muted);
+      text-align: right;
+      white-space: nowrap;
+    }
+
+    .plan-block {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.6rem;
+      padding: 0.45rem 0.5rem 0.45rem 0.75rem;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      font-size: 0.92rem;
+      font-weight: 600;
+      line-height: 1.5;
+    }
+
+    .plan-row.is-meeting .plan-block {
+      background: transparent;
+      box-shadow: inset 0 0 0 1px var(--hairline-strong);
+      color: var(--ink-secondary);
+      font-weight: 500;
+    }
+
+    .plan-until {
+      flex-shrink: 0;
+      padding-right: 0.3rem;
+      font-size: 0.8rem;
+      font-weight: 400;
+      line-height: 1.75;
+      color: var(--ink-muted);
+    }
+
+    .plan-minutes {
+      flex-shrink: 0;
+      min-width: 3.1rem;
+      border: 0;
+      border-radius: 999px;
+      padding: 0.18rem 0.6rem;
+      background: var(--cta-bg);
+      color: #FFFFFF;
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      transition: background-color 150ms ease;
+    }
+
+    .plan-minutes:hover {
+      background: var(--cta-bg-hover);
+    }
+
+    .try-btn {
+      margin-top: 0.45rem;
+      padding: 0.2rem 0;
+      border: 0;
+      background: transparent;
+      color: var(--accent-ink);
+      font-size: 0.93rem;
+      font-weight: 600;
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--accent-ring);
+    }
+
+    .try-btn:hover {
+      text-decoration-color: currentColor;
+    }
+
+    /* Current task and follow-up strip in the preview */
+    .now-strip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin: 9px 13px 0;
+      padding: 7px 8px 7px 10px;
+      border-radius: 10px;
+      background: var(--accent-soft);
+    }
+
+    .now-copy {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .now-kicker {
+      font-size: 11px;
+      color: var(--accent-ink);
+    }
+
+    .now-title {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .now-btn {
+      border: 0;
+      border-radius: 7px;
+      padding: 4px 8px;
+      background: transparent;
+      color: var(--accent-ink);
+      font-size: 11.5px;
+      font-weight: 600;
+    }
+
+    .now-btn:hover {
+      background: var(--hud-hover);
+    }
+
+    .task-target {
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--hud-muted);
+      opacity: 0;
+      transition: opacity 140ms ease;
+    }
+
+    .task-row:hover .task-target,
+    .task-target:focus-visible,
+    .task-target[aria-pressed="true"] {
+      opacity: 1;
+    }
+
+    .task-target:hover,
+    .task-target[aria-pressed="true"] {
+      color: var(--accent-ink);
+    }
+
+    .desktop-stage[data-appearance="dark"] :is(.now-kicker, .now-btn, .task-target:hover, .task-target[aria-pressed="true"]) {
+      color: var(--accent-top);
+    }
+
+    @media (hover: none) {
+      .task-target {
+        opacity: 1;
+      }
+    }
+
     .features-note {
       margin: 1.5rem 0 0;
       font-size: 0.9rem;
@@ -1819,7 +2014,8 @@
 
     /* ── Responsive Breakpoints ──────────────────────────────────────────── */
     @media (max-width: 1020px) {
-      .features-grid {
+      .features-grid,
+      .day-section .features-grid {
         grid-template-columns: 1fr;
       }
 
@@ -1932,7 +2128,7 @@
       <a class="topbar-link" href="#install">How to install</a>
       <span class="version-chip" aria-label="Latest version">
         <span class="version-dot" aria-hidden="true"></span>
-        <span id="nav-version">v2.3.0</span>
+        <span id="nav-version">v2.4.0</span>
       </span>
     </div>
   </header>
@@ -1962,9 +2158,9 @@
             </a>
 
             <p class="release-meta">
-              <span id="release-version">v2.3.0</span>
+              <span id="release-version">v2.4.0</span>
               <span class="meta-sep" aria-hidden="true">·</span>
-              <span id="release-size">2.1 MB</span>
+              <span id="release-size">2.3 MB</span>
               <span class="meta-sep" aria-hidden="true">·</span>
               <span>macOS 14+ Apple Silicon</span>
               <span class="meta-sep" aria-hidden="true">·</span>
@@ -2103,6 +2299,15 @@
                   <div id="reminders-list"></div>
                 </div>
 
+                <div class="now-strip" id="now-strip" hidden>
+                  <div class="now-copy">
+                    <div class="now-kicker" id="now-kicker">Doing now</div>
+                    <div class="now-title" id="now-title"></div>
+                  </div>
+                  <button type="button" class="now-btn" id="now-done-btn">Done</button>
+                  <button type="button" class="now-btn" id="now-clear-btn">Clear</button>
+                </div>
+
                 <div class="task-filters" id="task-filters" role="group" aria-label="Filter tasks"></div>
 
                 <div class="overlay-tasks" id="task-list" role="list" aria-label="Sample interactive checklist"></div>
@@ -2211,7 +2416,38 @@
         </ul>
       </div>
 
-      <p class="features-note">On iPad you get tasks, dates, repeats, reminders and focus timers. Calendar, Insights, backup and AI are Mac only for now.</p>
+    </section>
+
+    <section class="container features-section day-section" id="day" aria-labelledby="day-heading">
+      <div class="install-header">
+        <h2 id="day-heading">Fit your tasks around your meetings.</h2>
+        <p>Open Clippy and press <kbd class="inline-kbd">⌘P</kbd>. It finds the free time in your calendar and tells you when each task starts.</p>
+      </div>
+
+      <div class="features-grid">
+        <div class="plan-sample" role="group" aria-label="Sample day plan">
+          <div class="plan-head">
+            <span>Plan my day</span>
+            <span class="plan-hint">Click a length to change it</span>
+          </div>
+          <ol class="plan-rows" id="plan-rows"></ol>
+        </div>
+
+        <ul class="extras-list">
+          <li>
+            <h3>Keep one task in front of you</h3>
+            <p>Pick what you're doing now and it stays beside Clippy while you work. After about 45 minutes, Clippy asks if you're still on it.</p>
+            <button type="button" class="try-btn" id="try-now-btn">Try it in the preview</button>
+          </li>
+          <li>
+            <h3>Catch follow-ups while they're fresh</h3>
+            <p>When a meeting with other people ends, Clippy asks what you need to do next. Each line you type becomes a task.</p>
+            <button type="button" class="try-btn" id="try-followup-btn">Try it in the preview</button>
+          </li>
+        </ul>
+      </div>
+
+      <p class="features-note">On iPad you get tasks, dates, repeats, reminders and focus timers. Calendar, day planning, the current task, follow-ups, Insights, backup and AI are Mac only for now.</p>
     </section>
 
     <section class="container install-section" id="install" aria-labelledby="install-heading">
@@ -2444,6 +2680,8 @@
           { id: 4, text: "Pick up espresso beans", done: true }
         ],
         nextTaskId: 5,
+        nowTaskId: null,
+        followUps: null,
         filter: "all"
       };
 
@@ -2800,6 +3038,13 @@
       const toggleCompanionBtn = document.getElementById("toggle-companion-btn");
       const eyeIcon = document.getElementById("eye-icon");
       const togglePinBtn = document.getElementById("toggle-pin-btn");
+      const nowStrip = document.getElementById("now-strip");
+      const nowKicker = document.getElementById("now-kicker");
+      const nowTitle = document.getElementById("now-title");
+      const nowClearBtn = document.getElementById("now-clear-btn");
+      const bubbleDoneBtn = document.getElementById("bubble-done-btn");
+      const bubbleSnoozeBtn = document.getElementById("bubble-snooze-btn");
+      const defaultPlaceholder = quickaddInput.placeholder;
       const previewNudgeBtn = document.getElementById("preview-nudge-btn");
 
       const RING_CIRCUMFERENCE = 2 * Math.PI * 33;
@@ -2904,7 +3149,30 @@
         swatchesGroup.appendChild(activeLabel);
       }
 
+      function renderNowStrip() {
+        const task = state.tasks.find(function (item) { return item.id === state.nowTaskId && !item.done; });
+        if (!task) state.nowTaskId = null;
+        const collecting = state.followUps !== null;
+        nowStrip.hidden = !collecting && !task;
+        nowClearBtn.hidden = collecting;
+        if (collecting) {
+          nowKicker.textContent = state.followUps ? state.followUps + " added" : "Each line becomes a task";
+          nowTitle.textContent = "Follow-ups from Design sync";
+        } else if (task) {
+          nowKicker.textContent = "Doing now";
+          nowTitle.textContent = task.text;
+        }
+      }
+
+      function setFollowUps(count) {
+        state.followUps = count;
+        quickaddInput.placeholder = count === null ? defaultPlaceholder : "Send notes to Priya friday";
+        renderNowStrip();
+        renderSmartIntent();
+      }
+
       function renderTasks() {
+        renderNowStrip();
         const openCount = state.tasks.filter(function (item) { return !item.done; }).length;
         const doneCount = state.tasks.length - openCount;
 
@@ -2963,6 +3231,25 @@
             badge.className = "task-due";
             badge.textContent = when;
             row.appendChild(badge);
+          }
+          if (!item.done) {
+            const isNow = item.id === state.nowTaskId;
+            const target = document.createElement("button");
+            target.type = "button";
+            target.className = "task-target";
+            target.title = isNow ? "Stop doing this now" : "Do this now";
+            target.setAttribute("aria-label", "Doing now: " + item.text);
+            target.setAttribute("aria-pressed", isNow ? "true" : "false");
+            target.innerHTML =
+              '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">' +
+              '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg>';
+            target.addEventListener("click", function () {
+              state.nowTaskId = isNow ? null : item.id;
+              renderTasks();
+              const again = taskList.querySelector('.task-target[aria-label="' + CSS.escape("Doing now: " + item.text) + '"]');
+              if (again) again.focus({ preventScroll: true });
+            });
+            row.appendChild(target);
           }
           taskList.appendChild(row);
         });
@@ -3042,8 +3329,13 @@
         });
       }
 
+      /* While collecting follow-ups, every line is a task. */
+      function parseDraft(raw) {
+        return state.followUps !== null && raw.trim() ? parseSchedule(raw.trim()) : parseSmartInput(raw);
+      }
+
       function renderSmartIntent() {
-        const parsed = parseSmartInput(quickaddInput.value);
+        const parsed = parseDraft(quickaddInput.value);
         quickaddSubmit.disabled = parsed.kind === "empty";
 
         if (parsed.kind === "timer") {
@@ -3108,7 +3400,7 @@
 
       function submitDraft(forceTask) {
         const raw = quickaddInput.value;
-        const parsed = parseSmartInput(raw);
+        const parsed = parseDraft(raw);
         if (parsed.kind === "empty") return;
 
         if (forceTask) {
@@ -3124,10 +3416,14 @@
         }
 
         quickaddInput.value = "";
+        if (state.followUps !== null) setFollowUps(state.followUps + 1);
         renderSmartIntent();
       }
 
-      function openNudge(title, subtitle) {
+      function openNudge(title, subtitle, followUp) {
+        state.bubbleIsFollowUp = Boolean(followUp);
+        bubbleDoneBtn.textContent = followUp ? "Add follow-ups" : "Done";
+        bubbleSnoozeBtn.textContent = followUp ? "None" : "+5m more";
         reactionPill.classList.remove("is-showing");
         bubbleTitle.textContent = title;
         bubbleSub.textContent = subtitle;
@@ -3164,6 +3460,7 @@
 
       document.querySelectorAll(".phrase-btn").forEach(function (btn) {
         btn.addEventListener("click", function () {
+          setFollowUps(null);
           quickaddInput.value = btn.querySelector(".phrase-typed").textContent;
           renderSmartIntent();
           clippyOverlay.scrollIntoView({ block: "center" });
@@ -3252,15 +3549,136 @@
         }
       });
 
-      document.getElementById("bubble-done-btn").addEventListener("click", function () {
+      bubbleDoneBtn.addEventListener("click", function () {
         closeNudge();
+        if (state.bubbleIsFollowUp) {
+          setFollowUps(0);
+          quickaddInput.focus({ preventScroll: true });
+          return;
+        }
         triggerReaction("Done", true);
       });
 
-      document.getElementById("bubble-snooze-btn").addEventListener("click", function () {
+      bubbleSnoozeBtn.addEventListener("click", function () {
         closeNudge();
+        if (state.bubbleIsFollowUp) return;
         startTimer(5 * 60, "Focus");
       });
+
+      document.getElementById("now-done-btn").addEventListener("click", function () {
+        if (state.followUps !== null) {
+          quickaddInput.value = "";
+          setFollowUps(null);
+          return;
+        }
+        const task = state.tasks.find(function (item) { return item.id === state.nowTaskId; });
+        if (task) task.done = true;
+        renderTasks();
+        triggerReaction("Done", true);
+      });
+      nowClearBtn.addEventListener("click", function () {
+        state.nowTaskId = null;
+        renderTasks();
+      });
+
+      document.getElementById("try-now-btn").addEventListener("click", function () {
+        let task = state.tasks.find(function (item) { return !item.done; });
+        if (!task) {
+          task = { id: state.nextTaskId++, text: "Send invoice #work", done: false, due: 0 };
+          state.tasks.unshift(task);
+        }
+        quickaddInput.value = "";
+        setFollowUps(null);
+        state.nowTaskId = task.id;
+        renderTasks();
+        clippyOverlay.scrollIntoView({ block: "center" });
+        nowClearBtn.focus({ preventScroll: true });
+      });
+
+      document.getElementById("try-followup-btn").addEventListener("click", function () {
+        if (!state.companionVisible) toggleCompanionBtn.click();
+        quickaddInput.value = "";
+        setFollowUps(null);
+        openNudge("Design sync is over", "Any follow-ups while it's fresh?", true);
+        speechBubble.scrollIntoView({ block: "center" });
+        bubbleDoneBtn.focus({ preventScroll: true });
+      });
+
+      /* Sample plan, placed the way DayPlanner.swift does it: earliest gap that fits,
+         with 5 minutes free around meetings. Times are minutes after midnight. */
+      const planRows = document.getElementById("plan-rows");
+      const PLAN_LENGTHS = [15, 30, 60, 90];
+      const planMeetings = [
+        { text: "Design sync", start: 615, end: 645 },
+        { text: "1:1 with Priya", start: 690, end: 720 }
+      ];
+      const planTasks = [
+        { text: "Send invoice", minutes: 30 },
+        { text: "Write launch notes", minutes: 60 },
+        { text: "Reply to Dr. Patel's office", minutes: 15 }
+      ];
+
+      function planClock(minutes) {
+        const h = Math.floor(minutes / 60);
+        const m = minutes % 60;
+        return ((h + 11) % 12 + 1) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM");
+      }
+
+      function renderPlan(focusIndex) {
+        const gaps = [];
+        let cursor = 540;
+        planMeetings.forEach(function (meeting) {
+          gaps.push({ start: cursor, end: meeting.start - 5 });
+          cursor = meeting.end + 5;
+        });
+        gaps.push({ start: cursor, end: 1080 });
+
+        const rows = planMeetings.map(function (meeting) { return { start: meeting.start, meeting: meeting }; });
+        planTasks.forEach(function (task, index) {
+          const gap = gaps.find(function (g) { return g.end - g.start >= task.minutes; });
+          rows.push({ start: gap.start, task: task, index: index });
+          gap.start += task.minutes;
+        });
+        rows.sort(function (a, b) { return a.start - b.start; });
+
+        planRows.textContent = "";
+        rows.forEach(function (entry) {
+          const item = entry.task || entry.meeting;
+          const row = document.createElement("li");
+          row.className = "plan-row" + (entry.meeting ? " is-meeting" : "");
+          const time = document.createElement("span");
+          time.className = "plan-time";
+          time.textContent = planClock(entry.start);
+          const block = document.createElement("div");
+          block.className = "plan-block";
+          const length = entry.task ? item.minutes : item.end - item.start;
+          block.style.minHeight = Math.round(32 + length * 0.4) + "px";
+          const name = document.createElement("span");
+          name.textContent = item.text;
+          block.appendChild(name);
+          let side;
+          if (entry.task) {
+            side = document.createElement("button");
+            side.type = "button";
+            side.className = "plan-minutes";
+            side.textContent = item.minutes + "m";
+            side.setAttribute("aria-label", item.text + ", " + item.minutes + " minutes at " + planClock(entry.start) + ". Change length");
+            side.addEventListener("click", function () {
+              item.minutes = PLAN_LENGTHS[(PLAN_LENGTHS.indexOf(item.minutes) + 1) % PLAN_LENGTHS.length];
+              renderPlan(entry.index);
+            });
+          } else {
+            side = document.createElement("span");
+            side.className = "plan-until";
+            side.textContent = "until " + planClock(item.end);
+          }
+          block.appendChild(side);
+          row.appendChild(time);
+          row.appendChild(block);
+          planRows.appendChild(row);
+          if (entry.task && entry.index === focusIndex) side.focus({ preventScroll: true });
+        });
+      }
 
       /* Live 1-second timer tick */
       setInterval(function () {
@@ -3299,6 +3717,7 @@
       renderTasks();
       renderTimerAndReminders();
       renderSmartIntent();
+      renderPlan();
 
       /* Auto-open Mac/iPad first-launch disclosure when targeted via hash link */
       function openHashDisclosure(targetId) {
@@ -3318,7 +3737,7 @@
       });
       openHashDisclosure();
 
-      /* Live GitHub release version & DMG size (silent fallback to v2.3.0 · 2.1 MB) */
+      /* Live GitHub release version & DMG size (silent fallback to v2.4.0 · 2.3 MB) */
       (function fetchLatestRelease() {
         if (typeof fetch !== "function") return;
         fetch("https://api.github.com/repos/samaysalunke/clippy/releases/latest", {
@@ -3347,7 +3766,7 @@
             }
           })
           .catch(function () {
-            /* Graceful silent fallback to v2.3.0 · 2.1 MB */
+            /* Graceful silent fallback to v2.4.0 · 2.3 MB */
           });
       })();
     })();
