@@ -116,6 +116,17 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(quickFocus)
         }
 
+        if let nowTask = coordinator.nowTask {
+            let finishItem = NSMenuItem(
+                title: "Finish \"\(nowTask.text.prefix(40))\"", action: #selector(handleFinishNowTask), keyEquivalent: ""
+            )
+            finishItem.target = self
+            menu.addItem(finishItem)
+        }
+        let planItem = NSMenuItem(title: "Plan My Day…", action: #selector(handlePlanDay), keyEquivalent: "")
+        planItem.target = self
+        menu.addItem(planItem)
+
         menu.addItem(.separator())
 
         let floatingToggle = NSMenuItem(
@@ -213,6 +224,14 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         )
         quit.target = self
         menu.addItem(quit)
+    }
+
+    @objc private func handleFinishNowTask() {
+        coordinator.finishNowTask()
+    }
+
+    @objc private func handlePlanDay() {
+        coordinator.openPlanner()
     }
 
     @objc private func handleOpenMain() {

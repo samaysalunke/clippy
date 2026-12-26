@@ -13,8 +13,8 @@ let package = Package(
             targets: ["AppModule"],
             bundleIdentifier: "com.samaysalunke.clippy.ipad",
             teamIdentifier: "",
-            displayVersion: "2.3.0",
-            bundleVersion: "220",
+            displayVersion: "2.4.0",
+            bundleVersion: "240",
             appIcon: .asset("AppIcon"),
             accentColor: .presetColor(.blue),
             supportedDeviceFamilies: [

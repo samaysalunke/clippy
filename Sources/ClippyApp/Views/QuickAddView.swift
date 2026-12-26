@@ -11,7 +11,10 @@ struct QuickAddView: View {
     private var readableAccent: Color { coordinator.preferences.theme.readableAccent(for: colorScheme) }
 
     private var detectedIntent: ParsedIntent {
-        SmartInputParser.parse(coordinator.draftText)
+        // Follow-ups are always tasks, so "25m focus" isn't mistaken for a timer here.
+        coordinator.followUpMeeting == nil
+            ? SmartInputParser.parse(coordinator.draftText)
+            : .tasks(TodoInputParser.parse(coordinator.draftText))
     }
 
     private var hasValidInput: Bool {
@@ -57,7 +60,9 @@ struct QuickAddView: View {
                     )
 
                 if coordinator.draftText.isEmpty {
-                    Text("\"Pay rent friday\", \"25m focus\", \"? today\"…")
+                    Text(coordinator.followUpMeeting == nil
+                        ? "\"Pay rent friday\", \"25m focus\", \"? today\"…"
+                        : "Send notes tomorrow…")
                         .font(.system(size: 13.5))
                         .foregroundStyle(.secondary)
                         .padding(.leading, 12)
@@ -350,7 +355,8 @@ struct QuickAddView: View {
         case .reminder: return "Set reminder"
         case .query: return "Ask Clippy"
         case .tasks:
-            return (coordinator.preferences.autoHideOnSubmit && !coordinator.preferences.isOverlayPinned)
+            return (coordinator.preferences.autoHideOnSubmit && !coordinator.preferences.isOverlayPinned
+                && coordinator.followUpMeeting == nil)
                 ? "Save & hide"
                 : "Add"
         }

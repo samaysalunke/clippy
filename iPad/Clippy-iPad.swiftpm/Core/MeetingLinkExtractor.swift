@@ -7,6 +7,9 @@ public struct UpcomingMeeting: Identifiable, Equatable, Sendable {
     public let endDate: Date
     public let joinURL: URL?
     public let calendarTitle: String?
+    public let hasOtherAttendees: Bool
+    /// False for events marked as free in the calendar.
+    public let blocksTime: Bool
 
     public init(
         id: String,
@@ -14,7 +17,9 @@ public struct UpcomingMeeting: Identifiable, Equatable, Sendable {
         startDate: Date,
         endDate: Date,
         joinURL: URL?,
-        calendarTitle: String? = nil
+        calendarTitle: String? = nil,
+        hasOtherAttendees: Bool = false,
+        blocksTime: Bool = true
     ) {
         self.id = id
         self.title = title
@@ -22,7 +27,12 @@ public struct UpcomingMeeting: Identifiable, Equatable, Sendable {
         self.endDate = endDate
         self.joinURL = joinURL
         self.calendarTitle = calendarTitle
+        self.hasOtherAttendees = hasOtherAttendees
+        self.blocksTime = blocksTime
     }
+
+    /// Tells a call or shared event apart from a private block such as "Lunch".
+    public var involvesOthers: Bool { joinURL != nil || hasOtherAttendees }
 
     public func relativeStartLabel(from now: Date = Date()) -> String {
         let delta = startDate.timeIntervalSince(now)

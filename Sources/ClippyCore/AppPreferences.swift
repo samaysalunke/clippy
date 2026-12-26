@@ -105,6 +105,11 @@ public final class AppPreferences {
         static let morningKickoffHour = "clippy.morningKickoffHour"
         static let lastMorningKickoffDateKey = "clippy.lastMorningKickoffDateKey"
         static let hasCompletedOnboarding = "clippy.hasCompletedOnboarding"
+        static let nowTaskID = "clippy.nowTaskID"
+        static let showsNowTaskLabel = "clippy.showsNowTaskLabel"
+        static let nowCheckInsEnabled = "clippy.nowCheckInsEnabled"
+        static let afterMeetingPromptEnabled = "clippy.afterMeetingPromptEnabled"
+        static let dayPlan = "clippy.dayPlan"
         static let aiModeEnabled = "clippy.aiModeEnabled"
         static let aiProviderRawValue = "clippy.aiProviderRawValue"
         static let aiModelName = "clippy.aiModelName"
@@ -256,6 +261,27 @@ public final class AppPreferences {
         didSet { defaults.set(hasCompletedOnboarding, forKey: Keys.hasCompletedOnboarding) }
     }
 
+    /// The one task the user said they're doing now.
+    public var nowTaskID: UUID? {
+        didSet { defaults.set(nowTaskID?.uuidString, forKey: Keys.nowTaskID) }
+    }
+
+    public var showsNowTaskLabel: Bool {
+        didSet { defaults.set(showsNowTaskLabel, forKey: Keys.showsNowTaskLabel) }
+    }
+
+    public var nowCheckInsEnabled: Bool {
+        didSet { defaults.set(nowCheckInsEnabled, forKey: Keys.nowCheckInsEnabled) }
+    }
+
+    public var afterMeetingPromptEnabled: Bool {
+        didSet { defaults.set(afterMeetingPromptEnabled, forKey: Keys.afterMeetingPromptEnabled) }
+    }
+
+    public var dayPlan: DayPlan? {
+        didSet { defaults.set(dayPlan.flatMap { try? JSONEncoder().encode($0) }, forKey: Keys.dayPlan) }
+    }
+
     public var aiModeEnabled: Bool {
         didSet { defaults.set(aiModeEnabled, forKey: Keys.aiModeEnabled) }
     }
@@ -393,6 +419,13 @@ public final class AppPreferences {
         self.lastMorningKickoffDateKey = defaults.string(forKey: Keys.lastMorningKickoffDateKey) ?? ""
 
         self.hasCompletedOnboarding = defaults.bool(forKey: Keys.hasCompletedOnboarding)
+
+        self.nowTaskID = defaults.string(forKey: Keys.nowTaskID).flatMap(UUID.init(uuidString:))
+        self.showsNowTaskLabel = defaults.object(forKey: Keys.showsNowTaskLabel) as? Bool ?? true
+        self.nowCheckInsEnabled = defaults.object(forKey: Keys.nowCheckInsEnabled) as? Bool ?? true
+        self.afterMeetingPromptEnabled = defaults.object(forKey: Keys.afterMeetingPromptEnabled) as? Bool ?? true
+        self.dayPlan = defaults.data(forKey: Keys.dayPlan)
+            .flatMap { try? JSONDecoder().decode(DayPlan.self, from: $0) }
 
         if defaults.object(forKey: Keys.aiModeEnabled) != nil {
             self.aiModeEnabled = defaults.bool(forKey: Keys.aiModeEnabled)

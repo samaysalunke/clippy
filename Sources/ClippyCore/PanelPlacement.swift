@@ -115,6 +115,21 @@ public enum PanelPlacement {
         )
     }
 
+    /// Places the current-task label beside the character, on the side facing the middle of the screen.
+    public static func nowLabelFrame(
+        size: CGSize,
+        companionFrame: CGRect,
+        companionDiameter: CGFloat,
+        in visibleFrame: CGRect
+    ) -> CGRect {
+        let gap: CGFloat = 8
+        let reach = companionDiameter / 2 + gap
+        let x = companionFrame.midX >= visibleFrame.midX
+            ? companionFrame.midX - reach - size.width
+            : companionFrame.midX + reach
+        return CGRect(x: x, y: companionFrame.midY - size.height / 2, width: size.width, height: size.height)
+    }
+
     /// Resizes an open overlay while preserving its anchor edge (grows upward for `.bottom`, downward for `.top`).
     public static func resizedOverlayFrame(
         currentFrame: CGRect,

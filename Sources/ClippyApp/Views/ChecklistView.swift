@@ -27,11 +27,11 @@ struct ChecklistView: View {
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
-            } else if visibleItems.count > 6 {
+            } else if visibleItems.count > (isCompact ? 4 : 6) {
                 ScrollView(.vertical) {
                     rowsStack
                 }
-                .frame(height: 280)
+                .frame(height: isCompact ? 190 : 280)
             } else {
                 rowsStack
             }
@@ -62,6 +62,13 @@ struct ChecklistView: View {
             filter.matches(item, today: today)
                 && (search.isEmpty || item.text.localizedCaseInsensitiveContains(search))
         }
+    }
+
+    /// Leaves room for whatever else is open above the list, since the window can only grow so tall.
+    private var isCompact: Bool {
+        coordinator.nowTask != nil || coordinator.followUpMeeting != nil || coordinator.activeQueryAnswer != nil
+            || coordinator.focusTimer.isActive || coordinator.reminderStore.hasUpcoming
+            || coordinator.calendarWhispers.nextMeeting != nil
     }
 
     private var isFiltering: Bool {
@@ -153,6 +160,10 @@ struct ChecklistView: View {
                     onToggleStar: { coordinator.toggleTodoStar(item.id) },
                     onSetDueDay: { coordinator.setTodoDueDay(item.id, $0) },
                     onSetRecurrence: { coordinator.setTodoRecurrence(item.id, $0) },
+                    isNow: coordinator.nowTask?.id == item.id,
+                    onToggleNow: {
+                        coordinator.setNowTask(coordinator.nowTask?.id == item.id ? nil : item.id)
+                    },
                     onStartFocus: { coordinator.startFocusOnTodo(item) },
                     onRemind: { minutes in coordinator.remindTodo(item, inMinutes: minutes) },
                     onStartEditing: { beginEditing(item) },
@@ -333,6 +344,8 @@ private struct ChecklistRowView: View {
     let onToggleStar: () -> Void
     let onSetDueDay: (String?) -> Void
     let onSetRecurrence: (TaskRecurrence?) -> Void
+    let isNow: Bool
+    let onToggleNow: () -> Void
     let onStartFocus: () -> Void
     let onRemind: (Int) -> Void
     let onStartEditing: () -> Void
@@ -444,18 +457,28 @@ private struct ChecklistRowView: View {
                         Image(systemName: item.isStarred ? "star.fill" : "star")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(item.isStarred ? readableAccent : .secondary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 20, height: 22)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(item.isStarred ? "Unstar task" : "Star priority task")
 
                     if !item.isCompleted {
+                        Button(action: onToggleNow) {
+                            Image(systemName: "scope")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(isNow ? readableAccent : .secondary)
+                                .frame(width: 20, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(isNow ? "Stop doing this now" : "Do this now")
+
                         Button(action: onStartFocus) {
                             Image(systemName: "timer")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(.secondary)
-                                .frame(width: 22, height: 22)
+                                .frame(width: 20, height: 22)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -467,7 +490,7 @@ private struct ChecklistRowView: View {
                             Image(systemName: "bell")
                                 .font(.system(size: 11.5, weight: .medium))
                                 .foregroundStyle(showingRemindPopover ? readableAccent : .secondary)
-                                .frame(width: 22, height: 22)
+                                .frame(width: 20, height: 22)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
@@ -491,7 +514,7 @@ private struct ChecklistRowView: View {
                                 showingSchedulePopover || item.dueDay != nil || item.recurrence != nil
                                     ? readableAccent : .secondary
                             )
-                            .frame(width: 22, height: 22)
+                            .frame(width: 20, height: 22)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -504,7 +527,7 @@ private struct ChecklistRowView: View {
                         Image(systemName: "pencil")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 20, height: 22)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
@@ -514,7 +537,7 @@ private struct ChecklistRowView: View {
                         Image(systemName: "trash")
                             .font(.system(size: 11.5, weight: .medium))
                             .foregroundStyle(.secondary)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 20, height: 22)
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)

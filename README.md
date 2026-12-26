@@ -10,6 +10,9 @@ A lightweight native Apple floating companion widget for instant to-do capture a
 - **Interactive Checklist + Refresh**: Check off tasks in place, click **Refresh (`↻`)** to sweep away all checked items, double-click any task to edit inline, confirm before clearing all, or **Pin** the checklist on screen.
 - **Dates & repeats in plain words**: `Pay rent jan 1 every month`, `Send deck by friday`, `Standup every weekday`. A live preview shows what was understood, and **Keep as typed** ignores it.
 - **Tags, Today & search**: Add `#work` anywhere in a task, then filter by tag or by what's due. Search appears once the list grows.
+- **One thing now**: Hover a task and click the target icon. It stays beside the character, with a check-in after about 45 quiet minutes. Timers, meetings and time away don't count.
+- **Plan my day (`⌘P`)**: Fits today's tasks between your meetings, up to your wrap-up time, and tells you when each one starts.
+- **After-meeting follow-ups**: When a meeting with other people ends, Clippy asks for follow-ups and saves each line as a task.
 - **Insights (`⌘I`)**: Streak, plus seven days of finished tasks and focus time.
 - **Your data**: Export, import and copy as Markdown from Settings → Data. Import only adds what's missing.
 - **6 Avatars & 7 Colors**: Choose between **Clip**, **Pip**, **Bot**, **Cat**, **Ghost**, and **Minimal** paired with **Cobalt**, **Coral**, **Amber**, **Mint**, **Violet**, **Rose**, and **Graphite**.
@@ -60,6 +63,7 @@ CLIPPY_SIGN_IDENTITY="Developer ID Application: Your Name (TEAMID)" CLIPPY_NOTAR
 | macOS | `↵` / `⇧↵` | Save & auto-hide / Insert new line |
 | macOS | `⌘L` / `⌘N` / `⌘,` | Checklist / Quick Add / Settings |
 | macOS | `⌘I` | Insights |
+| macOS | `⌘P` | Plan my day |
 | macOS | `⎋` | Cancel edit or close overlay |
 | iPadOS | `⌘N` / `⌘↵` | Open Quick Add / Save tasks |
 | iPadOS | `⇧⌘R` / `⌘,` | Refresh (clear checked) / Settings |

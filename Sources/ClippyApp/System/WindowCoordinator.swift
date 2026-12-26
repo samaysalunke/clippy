@@ -9,6 +9,7 @@ public enum OverlayMode: Equatable, Sendable {
     case main
     case settings
     case insights
+    case plan
 }
 
 public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
@@ -64,6 +65,14 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     public private(set) var reactionToken: Int = 0
     public private(set) var activeBubble: ClippyBubblePayload?
     public private(set) var activeQueryAnswer: ClippyQueryAnswer?
+    /// Set while the user is typing follow-ups for a meeting that just ended.
+    public private(set) var followUpMeeting: UpcomingMeeting?
+    public private(set) var followUpsAdded: Int = 0
+    /// Suggested plan being reviewed. Nil while an accepted plan is shown.
+    public private(set) var planDraft: DayPlanDraft?
+    public private(set) var planMeetings: [UpcomingMeeting] = []
+    public private(set) var planMinutes: [UUID: Int] = [:]
+    private var planTaskIDs: [UUID] = []
 
     public var activeCustomAvatarImage: NSImage? {
         preferences.useCustomAvatar ? customAvatarStore.image : nil
@@ -76,6 +85,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
     private var overlayHostingView: NSHostingView<OverlayRootView>?
     private var bubblePanel: SpeechBubblePanel?
     private var bubbleHostingView: NSHostingView<SpeechBubbleView>?
+    private var nowLabelPanel: SpeechBubblePanel?
+    private var nowLabelHostingView: NSHostingView<NowTaskLabelView>?
+    @ObservationIgnored private var nowClock = NowTaskClock()
     private var currentAnchorEdge: OverlayAnchorEdge = .bottom
     private var currentMeasuredOverlayHeight: CGFloat = 220
     private var previousApp: NSRunningApplication?
@@ -130,6 +142,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         setupCompanionPanel()
         setupOverlayPanel()
         setupSpeechBubblePanel()
+        observeNowLabel()
         registerConfiguredHotKey()
         observeSystemEvents()
         wireFocusAndTimeEngines()
@@ -194,7 +207,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         guard let overlayPanel else { return }
 
         // Keep speech bubble out of the way while the main overlay is open
-        bubblePanel?.orderOut(nil)
+        dismissBubble()
+        followUpMeeting = nil
+        nowClock.restart()
 
         store.resetDailyHabitsIfNeeded()
         store.sortCompletedToBottom()
@@ -249,6 +264,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         isOverlayVisible = false
         aiQueryTask?.cancel()
         activeQueryAnswer = nil
+        followUpMeeting = nil
         lastDismissTimestamp = CFAbsoluteTimeGetCurrent()
 
         overlayPanel.orderOut(nil)
@@ -322,7 +338,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        if !forceAsTask {
+        if !forceAsTask && followUpMeeting == nil {
             switch SmartInputParser.parse(raw) {
             case .timer(let duration, let label):
                 draftText = ""
@@ -364,8 +380,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         draftText = ""
         triggerReaction(.added(added.count))
         onStatusBarNeedsRefresh?()
+        if followUpMeeting != nil { followUpsAdded += added.count }
 
-        if preferences.autoHideOnSubmit && !preferences.isOverlayPinned {
+        if preferences.autoHideOnSubmit && !preferences.isOverlayPinned && followUpMeeting == nil {
             dismissOverlay(restoreFocus: true)
         } else {
             requestInputFocus()
@@ -459,6 +476,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     public func muteMeetingReminders(_ meetingID: String) {
         calendarWhispers.muteEvent(meetingID)
+        calendarWhispers.skipFollowUp(meetingID)
         dismissBubble()
     }
 
@@ -495,6 +513,175 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         }
         notifications.playChime(.dailyWrapUp)
         showBubble(.morningKickoff(title: content.title, detail: content.detail))
+    }
+
+    // MARK: - After a meeting
+
+    public func beginFollowUps(for meeting: UpcomingMeeting) {
+        showOverlay(mode: .main)
+        followUpsAdded = 0
+        followUpMeeting = meeting
+        scheduleOverlaySizeSync()
+    }
+
+    private func checkMeetingFollowUp() {
+        guard preferences.afterMeetingPromptEnabled,
+              let meeting = calendarWhispers.nextFollowUpPrompt(canPrompt: canShowPrompt) else { return }
+        showBubble(.meetingEnded(meeting))
+        if !preferences.isCompanionVisible {
+            notifications.postSystemNotification(
+                title: "\(meeting.title) ended", body: "Any follow-ups? Open Clippy to add them."
+            )
+        }
+    }
+
+    /// Unprompted bubbles never cover something the user hasn't dealt with yet.
+    private var canShowPrompt: Bool { !isOverlayVisible && activeBubble == nil }
+
+    // MARK: - One thing now
+
+    public var nowTask: TodoItem? {
+        guard let id = preferences.nowTaskID else { return nil }
+        return store.items.first { $0.id == id && !$0.isCompleted }
+    }
+
+    public func setNowTask(_ id: UUID?) {
+        preferences.nowTaskID = id
+        nowClock.restart()
+        scheduleOverlaySizeSync()
+    }
+
+    public func keepGoingFromBubble() {
+        nowClock.restart()
+        dismissBubble()
+    }
+
+    public func finishNowTask() {
+        dismissBubble()
+        guard let nowTask else { return }
+        toggleTodo(nowTask.id)
+        scheduleOverlaySizeSync()
+    }
+
+    private func checkInOnNowTask(now: Date = Date()) {
+        guard preferences.nowCheckInsEnabled, let task = nowTask else {
+            nowClock.restart()
+            return
+        }
+        let anyInput = CGEventType(rawValue: ~0)!
+        let idle = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: anyInput)
+        let isPaused = idle > 5 * 60 || focusTimer.isRunning || calendarWhispers.isInMeeting
+        guard nowClock.tick(at: now, isPaused: isPaused, canPrompt: canShowPrompt) else { return }
+        showBubble(.nowCheckIn(task))
+        if !preferences.isCompanionVisible {
+            notifications.postSystemNotification(title: "Still on this?", body: task.text)
+        }
+    }
+
+    // MARK: - Plan my day
+
+    /// The accepted plan, if it was made today.
+    public var todayPlan: DayPlan? {
+        preferences.dayPlan.flatMap { $0.dayKey == DayKey.make(Date()) ? $0 : nil }
+    }
+
+    public var openTaskIDs: Set<UUID> {
+        Set(store.items.filter { !$0.isCompleted }.map(\.id))
+    }
+
+    public func openPlanner() {
+        dismissBubble()
+        planMeetings = calendarWhispers.fetchTodayMeetings()
+        if todayPlan == nil { suggestPlan() } else { planDraft = nil }
+        if isOverlayVisible {
+            switchOverlayMode(to: .plan)
+        } else {
+            showOverlay(mode: .plan)
+        }
+    }
+
+    /// Starts a fresh suggestion from the current time. An accepted plan stays until the new one is used.
+    public func suggestPlan() {
+        planMeetings = calendarWhispers.fetchTodayMeetings()
+        planMinutes = [:]
+        planTaskIDs = DayPlanner.candidates(
+            from: store.items, nowTaskID: nowTask?.id, today: DayKey.make(Date())
+        ).map(\.id)
+        refreshPlanDraft()
+    }
+
+    private func refreshPlanDraft() {
+        let tasks = planTaskIDs.compactMap { id in store.items.first { $0.id == id && !$0.isCompleted } }
+        planDraft = DayPlanner.draft(
+            tasks: tasks,
+            meetings: planMeetings,
+            minutes: planMinutes,
+            dayEndHour: preferences.dailyWrapUpHour,
+            now: Date()
+        )
+        scheduleOverlaySizeSync()
+    }
+
+    public func cyclePlanMinutes(_ id: UUID) {
+        let choices = DayPlanner.minuteChoices
+        let current = planMinutes[id] ?? DayPlanner.defaultMinutes
+        let index = choices.firstIndex(of: current) ?? 0
+        planMinutes[id] = choices[(index + 1) % choices.count]
+        refreshPlanDraft()
+    }
+
+    public func removeFromPlanDraft(_ id: UUID) {
+        planTaskIDs.removeAll { $0 == id }
+        refreshPlanDraft()
+    }
+
+    public func acceptPlan(now: Date = Date()) {
+        guard let blocks = planDraft?.blocks, let first = blocks.first else { return }
+        var plan = DayPlan(dayKey: DayKey.make(now), blocks: blocks)
+        if first.start.timeIntervalSince(now) <= 5 * 60 {
+            plan.markAnnounced(first.id)
+            setNowTask(first.id)
+        }
+        preferences.dayPlan = plan
+        planDraft = nil
+        triggerReaction(.reminderSet)
+        switchOverlayMode(to: .main)
+    }
+
+    public func clearPlan() {
+        preferences.dayPlan = nil
+        planDraft = nil
+        switchOverlayMode(to: .main)
+    }
+
+    public func connectCalendarForPlan() {
+        calendarWhispers.promptOrOpenSystemSettings { [weak self] in
+            self?.suggestPlan()
+        }
+    }
+
+    public func startPlannedTask(_ item: TodoItem, focusMinutes: Int? = nil) {
+        dismissBubble()
+        setNowTask(item.id)
+        if let focusMinutes {
+            startFocusTimer(duration: TimeInterval(focusMinutes * 60), label: item.text)
+        }
+    }
+
+    private func checkPlan(now: Date = Date()) {
+        guard var plan = todayPlan,
+              let block = plan.blockToAnnounce(at: now, openTaskIDs: openTaskIDs),
+              let item = store.items.first(where: { $0.id == block.id }) else { return }
+        let isAlreadyOnIt = nowTask?.id == item.id
+        guard isAlreadyOnIt || (canShowPrompt && !calendarWhispers.isInMeeting) else { return }
+        plan.markAnnounced(item.id)
+        preferences.dayPlan = plan
+        guard !isAlreadyOnIt else { return }
+        notifications.playChime(.reminderDue)
+        showBubble(.planBlock(item, minutes: block.minutes))
+        if !preferences.isCompanionVisible {
+            notifications.postSystemNotification(title: "Next on your plan", body: item.text)
+        }
     }
 
     public func runQuery(_ question: String) {
@@ -611,6 +798,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         guard let existing = store.items.first(where: { $0.id == id }) else { return }
         let wasCompleted = existing.isCompleted
         store.toggle(id)
+        if !wasCompleted, preferences.nowTaskID == id { setNowTask(nil) }
         onStatusBarNeedsRefresh?()
 
         if wasCompleted {
@@ -979,6 +1167,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         focusTimer.onCompleted = { [weak self] label, duration in
             guard let self else { return }
             self.dailyStats.recordFocusSession(duration: duration)
+            self.nowClock.restart()
             self.triggerReaction(.timerDone)
             self.notifications.playChime(.timerComplete)
             self.showBubble(.timerFinished(label: label, duration: duration))
@@ -1018,6 +1207,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         calendarWhispers.onStateChanged = { [weak self] in
             self?.onStatusBarNeedsRefresh?()
             self?.scheduleOverlaySizeSync()
+            self?.checkMeetingFollowUp()
         }
         calendarWhispers.startIfEnabled()
 
@@ -1049,6 +1239,8 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
                 guard !Task.isCancelled, let self else { break }
                 self.store.resetDailyHabitsIfNeeded()
                 self.checkMorningKickoff()
+                self.checkPlan()
+                self.checkInOnNowTask()
                 self.checkDailyWrapUp()
             }
         }
@@ -1173,6 +1365,9 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         case ",":
             switchOverlayMode(to: overlayMode == .settings ? .main : .settings)
             return true
+        case "p":
+            if overlayMode == .plan { switchOverlayMode(to: .main) } else { openPlanner() }
+            return true
         case "i":
             switchOverlayMode(to: overlayMode == .insights ? .main : .insights)
             return true
@@ -1204,6 +1399,7 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         )
         companionPanel.setFrameOrigin(clamped)
         preferences.companionOrigin = clamped
+        updateNowLabel()
 
         if isOverlayVisible, let overlayPanel {
             let placement = PanelPlacement.overlayPlacement(
@@ -1249,6 +1445,65 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
         )
         companionPanel.setFrameOrigin(clamped)
         preferences.companionOrigin = clamped
+        updateNowLabel()
+    }
+
+    // MARK: - Current task label
+
+    private var nowLabelText: String? {
+        guard preferences.isCompanionVisible, preferences.showsNowTaskLabel, !isOverlayVisible else { return nil }
+        return nowTask?.text
+    }
+
+    private func observeNowLabel() {
+        withObservationTracking {
+            _ = (nowLabelText, preferences.companionSize, preferences.theme)
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeNowLabel() }
+        }
+        updateNowLabel()
+    }
+
+    private func updateNowLabel() {
+        guard let companionPanel else { return }
+        guard let text = nowLabelText else {
+            if let nowLabelPanel {
+                companionPanel.removeChildWindow(nowLabelPanel)
+                nowLabelPanel.orderOut(nil)
+            }
+            return
+        }
+
+        let view = NowTaskLabelView(text: text, theme: preferences.theme)
+        let hostingView: NSHostingView<NowTaskLabelView>
+        let panel: SpeechBubblePanel
+        if let existingView = nowLabelHostingView, let existingPanel = nowLabelPanel {
+            hostingView = existingView
+            panel = existingPanel
+            hostingView.rootView = view
+        } else {
+            hostingView = NSHostingView(rootView: view)
+            panel = SpeechBubblePanel(contentRect: .zero)
+            panel.contentView = hostingView
+            // Clicks pass straight through so the label never gets in the way.
+            panel.ignoresMouseEvents = true
+            nowLabelHostingView = hostingView
+            nowLabelPanel = panel
+        }
+
+        let center = CGPoint(x: companionPanel.frame.midX, y: companionPanel.frame.midY)
+        let screen = NSScreen.screens.first(where: { $0.frame.contains(center) }) ?? NSScreen.main
+        panel.setFrame(
+            PanelPlacement.nowLabelFrame(
+                size: hostingView.fittingSize,
+                companionFrame: companionPanel.frame,
+                companionDiameter: preferences.companionSize.diameter,
+                in: screen?.visibleFrame ?? companionPanel.frame
+            ),
+            display: true
+        )
+        // As a child window it follows the character while it's dragged.
+        if panel.parent == nil { companionPanel.addChildWindow(panel, ordered: .above) }
     }
 
     private func resolveTargetScreen() -> NSScreen? {
@@ -1319,6 +1574,17 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
             focus25.target = self
             menu.addItem(focus25)
         }
+
+        if let nowTask {
+            let finishItem = NSMenuItem(
+                title: "Finish \"\(nowTask.text.prefix(40))\"", action: #selector(contextFinishNowTask), keyEquivalent: ""
+            )
+            finishItem.target = self
+            menu.addItem(finishItem)
+        }
+        let planItem = NSMenuItem(title: "Plan My Day…", action: #selector(contextPlanDay), keyEquivalent: "")
+        planItem.target = self
+        menu.addItem(planItem)
 
         menu.addItem(.separator())
 
@@ -1415,6 +1681,14 @@ public final class WindowCoordinator: NSObject, NSWindowDelegate {
 
     @objc private func contextOpenMain() {
         showOverlay(mode: .main)
+    }
+
+    @objc private func contextFinishNowTask() {
+        finishNowTask()
+    }
+
+    @objc private func contextPlanDay() {
+        openPlanner()
     }
 
     @objc private func contextStartFocus25() {

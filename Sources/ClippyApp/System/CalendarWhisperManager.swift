@@ -22,6 +22,7 @@ public final class CalendarWhisperManager {
     private var pollTask: Task<Void, Never>?
     private var storeChangedObserver: NSObjectProtocol?
     private var tracker = MeetingReminderTracker()
+    @ObservationIgnored private var followUps = MeetingFollowUpTracker()
 
     public init(preferences: AppPreferences) {
         self.preferences = preferences
@@ -63,7 +64,19 @@ public final class CalendarWhisperManager {
         tracker.muteEvent(eventID)
     }
 
+    public var isInMeeting: Bool { followUps.isInMeeting }
+
+    public func skipFollowUp(_ eventID: String) {
+        followUps.ignore(eventID)
+    }
+
+    /// A meeting that has ended and hasn't been asked about yet.
+    public func nextFollowUpPrompt(canPrompt: Bool) -> UpcomingMeeting? {
+        followUps.nextPrompt(canPrompt: canPrompt)
+    }
+
     public func stop() {
+        followUps.reset()
         pollTask?.cancel()
         pollTask = nil
         if let storeChangedObserver {
@@ -132,13 +145,14 @@ public final class CalendarWhisperManager {
 
         let now = Date()
         let windowEnd = now.addingTimeInterval(24 * 60 * 60) // Look ahead 24 hours for diagnostics
-        let mapped = loadMeetings(
+        let current = loadMeetings(
             from: now.addingTimeInterval(-300),
             to: windowEnd,
             now: now,
-            calendars: calendars,
-            minimumStartDate: now.addingTimeInterval(-300)
+            calendars: calendars
         )
+        followUps.observe(current, at: now)
+        let mapped = current.filter { $0.startDate >= now.addingTimeInterval(-300) }
 
         nextMeeting24h = mapped.first
 
@@ -171,8 +185,7 @@ public final class CalendarWhisperManager {
         from windowStart: Date,
         to windowEnd: Date,
         now: Date,
-        calendars: [EKCalendar],
-        minimumStartDate: Date? = nil
+        calendars: [EKCalendar]
     ) -> [UpcomingMeeting] {
         let predicate = eventStore.predicateForEvents(
             withStart: windowStart,
@@ -189,9 +202,6 @@ public final class CalendarWhisperManager {
                     return false
                 }
                 guard event.endDate > now else { return false }
-                if let minimumStartDate, event.startDate < minimumStartDate {
-                    return false
-                }
                 return true
             }
             .sorted { lhs, rhs in
@@ -219,7 +229,11 @@ public final class CalendarWhisperManager {
                 startDate: event.startDate,
                 endDate: event.endDate,
                 joinURL: joinURL,
-                calendarTitle: event.calendar?.title
+                calendarTitle: event.calendar?.title,
+                hasOtherAttendees: event.attendees?.contains {
+                    !$0.isCurrentUser && $0.participantType != .room && $0.participantType != .resource
+                } ?? false,
+                blocksTime: event.availability != .free
             )
         }
     }

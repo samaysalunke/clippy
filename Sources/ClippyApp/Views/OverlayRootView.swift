@@ -57,6 +57,9 @@ struct OverlayRootView: View {
                 switch coordinator.overlayMode {
                 case .main:
                     VStack(spacing: 0) {
+                        if let meeting = coordinator.followUpMeeting {
+                            FollowUpBanner(coordinator: coordinator, meeting: meeting)
+                        }
                         QuickAddView(coordinator: coordinator)
                         if !coordinator.preferences.hasCompletedOnboarding {
                             Divider()
@@ -76,6 +79,7 @@ struct OverlayRootView: View {
                         if coordinator.store.hasItems {
                             Divider()
                                 .opacity(0.45)
+                            TodayStripView(coordinator: coordinator)
                             ChecklistView(coordinator: coordinator)
                         } else if coordinator.store.canUndo {
                             Divider()
@@ -113,6 +117,8 @@ struct OverlayRootView: View {
                     SettingsInlineView(coordinator: coordinator)
                 case .insights:
                     InsightsView(coordinator: coordinator)
+                case .plan:
+                    PlanDayView(coordinator: coordinator)
                 }
             }
         }
@@ -256,6 +262,7 @@ struct OverlayRootView: View {
         case .main: return "Clippy"
         case .settings: return "Settings"
         case .insights: return "Insights"
+        case .plan: return "Plan my day"
         }
     }
 

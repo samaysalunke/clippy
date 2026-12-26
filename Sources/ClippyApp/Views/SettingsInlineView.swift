@@ -59,7 +59,12 @@ struct SettingsInlineView: View {
             case .appearance:
                 appearanceTab
             case .general:
-                generalTab
+                // The calendar rows make this tab taller than the window can grow.
+                if coordinator.preferences.calendarWhispersEnabled {
+                    ScrollView { generalTab }.frame(height: 560)
+                } else {
+                    generalTab
+                }
             case .ai:
                 AISettingsTabView(coordinator: coordinator)
             case .data:
@@ -289,6 +294,15 @@ struct SettingsInlineView: View {
                     }
                 }
 
+                if coordinator.preferences.calendarWhispersEnabled {
+                    settingRow(
+                        title: "Ask for follow-ups",
+                        subtitle: "When a meeting with others ends"
+                    ) {
+                        settingToggle(\.afterMeetingPromptEnabled)
+                    }
+                }
+
                 if let calMsg = coordinator.calendarWhispers.statusMessage {
                     HStack(spacing: 8) {
                         Text(calMsg)
@@ -387,6 +401,17 @@ struct SettingsInlineView: View {
                         .toggleStyle(.switch)
                         .controlSize(.small)
                     }
+                }
+            }
+
+            Divider().opacity(0.4)
+
+            VStack(alignment: .leading, spacing: 8) {
+                settingRow(title: "Current task label", subtitle: "Shown beside the character") {
+                    settingToggle(\.showsNowTaskLabel)
+                }
+                settingRow(title: "Current task check-ins", subtitle: "After about 45 quiet minutes") {
+                    settingToggle(\.nowCheckInsEnabled)
                 }
             }
 
@@ -599,6 +624,16 @@ struct SettingsInlineView: View {
         let hour = coordinator.preferences.dailyWrapUpHour
         if hour == 12 { return "12 PM" }
         return "\(hour - 12) PM"
+    }
+
+    private func settingToggle(_ keyPath: ReferenceWritableKeyPath<AppPreferences, Bool>) -> some View {
+        Toggle("", isOn: Binding(
+            get: { coordinator.preferences[keyPath: keyPath] },
+            set: { coordinator.preferences[keyPath: keyPath] = $0 }
+        ))
+        .labelsHidden()
+        .toggleStyle(.switch)
+        .controlSize(.small)
     }
 
     private func settingRow<Control: View>(

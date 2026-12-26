@@ -8,6 +8,9 @@ public enum ClippyBubblePayload: Equatable, Sendable {
     case meetingWhisper(UpcomingMeeting, stage: MeetingWhisperStage)
     case dailyWrapUp(tasksCompleted: Int, focusSeconds: TimeInterval)
     case morningKickoff(title: String, detail: String)
+    case meetingEnded(UpcomingMeeting)
+    case nowCheckIn(TodoItem)
+    case planBlock(TodoItem, minutes: Int)
 }
 
 struct SpeechBubbleView: View {
@@ -104,6 +107,9 @@ struct SpeechBubbleView: View {
             }
         case .dailyWrapUp: "sparkles"
         case .morningKickoff: "sun.max.fill"
+        case .meetingEnded: "text.badge.plus"
+        case .nowCheckIn: "scope"
+        case .planBlock: "calendar.day.timeline.left"
         }
 
         return ZStack {
@@ -128,6 +134,10 @@ struct SpeechBubbleView: View {
             return "Nice work today!"
         case .morningKickoff(let title, _):
             return title
+        case .meetingEnded(let meeting):
+            return "\(meeting.title) is over"
+        case .nowCheckIn(let item), .planBlock(let item, _):
+            return item.text
         }
     }
 
@@ -146,6 +156,12 @@ struct SpeechBubbleView: View {
             )
         case .morningKickoff(_, let detail):
             return detail
+        case .meetingEnded:
+            return "Any follow-ups while it's fresh?"
+        case .nowCheckIn:
+            return "Still on this?"
+        case .planBlock(_, let minutes):
+            return "Next on your plan · \(minutes)m"
         }
     }
 
@@ -220,10 +236,46 @@ struct SpeechBubbleView: View {
             }
 
         case .morningKickoff:
-            bubblePrimaryButton("Open Clippy") {
-                coordinator.openFromMorningKickoff()
+            if coordinator.store.openCount > 0 {
+                bubblePrimaryButton("Plan my day") {
+                    coordinator.openPlanner()
+                }
+            } else {
+                bubblePrimaryButton("Open Clippy") {
+                    coordinator.openFromMorningKickoff()
+                }
             }
             bubbleSecondaryButton("Got it") {
+                coordinator.dismissBubble()
+            }
+
+        case .meetingEnded(let meeting):
+            bubblePrimaryButton("Add follow-ups") {
+                coordinator.beginFollowUps(for: meeting)
+            }
+            bubbleSecondaryButton("None") {
+                coordinator.dismissBubble()
+            }
+
+        case .nowCheckIn:
+            bubblePrimaryButton("Still on it") {
+                coordinator.keepGoingFromBubble()
+            }
+            bubbleSecondaryButton("Done", systemImage: "checkmark") {
+                coordinator.finishNowTask()
+            }
+            bubbleSecondaryButton("Switch") {
+                coordinator.showOverlay(mode: .main)
+            }
+
+        case .planBlock(let item, let minutes):
+            bubblePrimaryButton("Start") {
+                coordinator.startPlannedTask(item)
+            }
+            bubbleSecondaryButton("Focus \(minutes)m", systemImage: "timer") {
+                coordinator.startPlannedTask(item, focusMinutes: minutes)
+            }
+            bubbleSecondaryButton("Skip") {
                 coordinator.dismissBubble()
             }
         }
